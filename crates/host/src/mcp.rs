@@ -151,8 +151,8 @@ fn tools_list() -> Value {
                         },
                         "handler": {
                             "type": "string",
-                            "enum": ["image", "video", "audio", "font", "schematic", "custom"],
-                            "description": "JS host API to call. Defaults to custom."
+                            "enum": ["image", "video", "audio", "font", "schematic", "upload", "custom"],
+                            "description": "JS host API to call, or upload for a Rust upload template. Defaults to custom."
                         },
                         "overwrite": {
                             "type": "boolean",
@@ -271,6 +271,9 @@ fn create_plugin(arguments: &Value) -> Value {
         .get("handler")
         .and_then(Value::as_str)
         .unwrap_or("custom");
+    if handler == "upload" && runtime != "rust" {
+        return tool_error("handler upload requires runtime rust");
+    }
     let category = arguments
         .get("category")
         .and_then(Value::as_str)
@@ -350,10 +353,12 @@ fn create_plugin(arguments: &Value) -> Value {
             ) {
                 return tool_error(&error);
             }
-            if let Err(error) = write_file(
-                &root.join("src").join("main.rs"),
-                include_str!("../../../templates/rust-plugin/src/main.rs"),
-            ) {
+            let main_rs = if handler == "upload" {
+                include_str!("../../../templates/upload-plugin/src/main.rs")
+            } else {
+                include_str!("../../../templates/rust-plugin/src/main.rs")
+            };
+            if let Err(error) = write_file(&root.join("src").join("main.rs"), main_rs) {
                 return tool_error(&error);
             }
             files.push("Cargo.toml".to_string());
@@ -477,6 +482,7 @@ fn convert(arguments: &Value, plugin_dirs: &[PathBuf], config: &Config) -> Value
                     input.to_string_lossy().into_owned(),
                     output.to_string_lossy().into_owned(),
                 )),
+                JobEvent::Url(url) => events.urls.push(url),
             }
         })
     };
@@ -495,6 +501,7 @@ fn convert(arguments: &Value, plugin_dirs: &[PathBuf], config: &Config) -> Value
         "ok": true,
         "action": action_key,
         "outputs": outputs,
+        "urls": events.urls,
         "logs": events.logs,
         "progress": events.progress,
     });
@@ -512,6 +519,7 @@ struct Events {
     logs: Vec<String>,
     progress: f32,
     done: Vec<(String, String)>,
+    urls: Vec<String>,
 }
 
 fn tool_error(message: &str) -> Value {

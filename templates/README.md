@@ -1,6 +1,6 @@
 # プラグイン雛形
 
-C# と Rust のネイティブプラグインの雛形です。どちらも入力ファイルを `-copy` 付きの名前でコピーします。変換処理は `Program.cs` または `src/main.rs` を書き換えてください。
+C# と Rust のネイティブプラグインの雛形です。どちらも入力ファイルを `-copy` 付きの名前でコピーします。変換処理は `Program.cs` または `src/main.rs` を書き換えてください。アップロード用の Rust 雛形は `upload-plugin` にあります。
 
 ## C#
 
@@ -47,9 +47,39 @@ Copy-Item plugin.json $dst
 {"type":"log","message":"..."}
 {"type":"progress","value":0.5}
 {"type":"done","input":"C:\\...\\a.txt","output":"C:\\...\\a-copy.txt"}
+{"type":"url","url":"https://example.com/file"}
 {"type":"error","message":"..."}
 ```
 
 `outputDir` が null のときは、入力ファイルと同じフォルダへ出力します。`done` のパスは絶対パスにします。イベント以外の行はログとして扱います。
 
 ネイティブプラグインは sandbox なしで動きます。信頼できるコードだけを入れてください。
+
+## アップロードの雛形
+
+アップロード先は同梱していません。`upload-plugin` の `upload()` を実装すると、自分のサービスに合わせたネイティブプラグインを作れます。`plugin.json` は次の形です。
+
+```json
+{
+  "id": "my-upload",
+  "name": "My Upload",
+  "category": "アップロード",
+  "extensions": ["*"],
+  "actions": [
+    { "id": "upload", "name": "アップロード" }
+  ],
+  "runtime": "rust",
+  "entry": "plugin.exe"
+}
+```
+
+`main.rs` では、要求の `files` を1つずつ送信し、返ってきた URL を `url` イベントで返します。
+
+```rust
+for file in &request.files {
+    let url = upload(&file.path)?;
+    emit(json!({ "type": "url", "url": url }));
+}
+```
+
+`upload()` の中身はサービスごとに書きます。認証情報は exe に埋め込まず、プラグインのフォルダの設定ファイルから読むと差し替えやすくなります。ホストは受け取った URL をクリップボードへコピーします。

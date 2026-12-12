@@ -1,0 +1,12 @@
+{
+  "id": "upload-template",
+  "name": "Upload Template",
+  "description": "アップロード処理を自分で実装するための雛形",
+  "category": "アップロード",
+  "extensions": ["*"],
+  "actions": [
+    { "id": "upload", "name": "アップロード" }
+  ],
+  "runtime": "rust",
+  "entry": "plugin.exe"
+}

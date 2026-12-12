@@ -10,6 +10,7 @@ use extension_change_core::paths;
 use extension_change_core::plugin::{self, ActionEntry};
 use native_windows_gui as nwg;
 
+use crate::clipboard;
 use crate::engine::{self, Emit, JobEvent};
 use crate::ui_style;
 
@@ -105,6 +106,7 @@ struct App {
     initial_action: RefCell<Option<String>>,
     job_rx: RefCell<Option<Receiver<Msg>>>,
     job_active: RefCell<bool>,
+    urls: RefCell<Vec<String>>,
     handlers: RefCell<Vec<nwg::EventHandler>>,
 }
 
@@ -475,6 +477,7 @@ impl App {
             initial_action: RefCell::new(initial_action),
             job_rx: RefCell::new(None),
             job_active: RefCell::new(false),
+            urls: RefCell::new(Vec::new()),
             handlers: RefCell::new(Vec::new()),
         });
 
@@ -669,6 +672,7 @@ impl App {
         self.run_btn.set_enabled(false);
         self.progress.set_pos(0);
         self.log_list.clear();
+        self.urls.borrow_mut().clear();
         self.log_line(&format!("開始: {}", action.action.name));
 
         let rx = spawn_job(&action, files, output, target_format, self.notice.sender());
@@ -700,6 +704,17 @@ impl App {
                         clean_path(&input),
                         clean_path(&output)
                     ));
+                }
+                JobEvent::Url(url) => {
+                    self.urls.borrow_mut().push(url.clone());
+                    let all = self.urls.borrow().join("\n");
+                    match clipboard::set_text(&all) {
+                        Ok(()) => self.log_line(&format!("URLをコピー: {url}")),
+                        Err(error) => {
+                            self.log_line(&format!("URL: {url}"));
+                            self.log_line(&format!("クリップボードにコピーできません: {error}"));
+                        }
+                    }
                 }
             }
         }
@@ -841,6 +856,7 @@ struct ProgressApp {
     rx: RefCell<Option<Receiver<Msg>>>,
     done: Cell<bool>,
     close_pending: Cell<bool>,
+    urls: RefCell<Vec<String>>,
     handlers: RefCell<Vec<nwg::EventHandler>>,
 }
 
@@ -872,7 +888,7 @@ impl ProgressApp {
             .flags(nwg::WindowFlags::WINDOW | nwg::WindowFlags::VISIBLE)
             .size((440, 160))
             .position(ui_style::center(440, 160))
-            .title("変換中")
+            .title("実行中")
             .build(&mut window)
             .map_err(err)?;
 
@@ -925,7 +941,7 @@ impl ProgressApp {
             .and_then(|p| p.file_name())
             .and_then(|n| n.to_str())
             .unwrap_or("ファイル");
-        let status_text = format!("変換中: {first_name}");
+        let status_text = format!("実行中: {first_name}");
 
         let mut status_label = nwg::Label::default();
         nwg::Label::builder()
@@ -980,6 +996,7 @@ impl ProgressApp {
             rx: RefCell::new(None),
             done: Cell::new(false),
             close_pending: Cell::new(false),
+            urls: RefCell::new(Vec::new()),
             handlers: RefCell::new(Vec::new()),
         });
 
@@ -1034,6 +1051,20 @@ impl ProgressApp {
                         .unwrap_or("出力");
                     self.status_label.set_text(&format!("保存: {name}"));
                 }
+                JobEvent::Url(url) => {
+                    self.urls.borrow_mut().push(url.clone());
+                    let all = self.urls.borrow().join("\n");
+                    match clipboard::set_text(&all) {
+                        Ok(()) => self.status_label.set_text(&short(
+                            &format!("URLをコピー: {url}"),
+                            52,
+                        )),
+                        Err(error) => self.status_label.set_text(&short(
+                            &format!("URL: {url} (コピー失敗: {error})"),
+                            60,
+                        )),
+                    }
+                }
             }
         }
 
@@ -1047,9 +1078,14 @@ impl ProgressApp {
                     self.status_label.set_text("完了");
                     self.close_btn.set_text("閉じる");
                     self.close_pending.set(true);
+                    let delay = if self.urls.borrow().is_empty() {
+                        650
+                    } else {
+                        1800
+                    };
                     let sender = self.notice.sender();
                     std::thread::spawn(move || {
-                        std::thread::sleep(Duration::from_millis(650));
+                        std::thread::sleep(Duration::from_millis(delay));
                         sender.notice();
                     });
                 }

@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod clipboard;
 mod document;
 mod engine;
 mod gui;
@@ -91,6 +92,7 @@ fn run() -> anyhow::Result<()> {
             engine::JobEvent::FileDone { input, output } => {
                 println!("{} -> {}", input.display(), output.display())
             }
+            engine::JobEvent::Url(url) => println!("url: {url}"),
         });
         engine::run_job(&action, &args.files, output, emit)?;
         return Ok(());

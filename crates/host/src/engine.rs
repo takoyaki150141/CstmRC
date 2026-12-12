@@ -22,6 +22,7 @@ pub enum JobEvent {
     Log(String),
     Progress(f32),
     FileDone { input: PathBuf, output: PathBuf },
+    Url(String),
 }
 
 pub type Emit = Arc<dyn Fn(JobEvent) + Send + Sync>;
@@ -320,6 +321,9 @@ enum NativeEvent {
         input: String,
         output: String,
     },
+    Url {
+        url: String,
+    },
     Error {
         message: String,
     },
@@ -339,6 +343,12 @@ fn handle_native_line(line: &str, emit: &Emit, plugin_error: &mut Option<String>
             input: PathBuf::from(input),
             output: PathBuf::from(output),
         }),
+        Ok(NativeEvent::Url { url }) => {
+            let url = url.trim().to_string();
+            if !url.is_empty() {
+                emit(JobEvent::Url(url));
+            }
+        }
         Ok(NativeEvent::Error { message }) => {
             emit(JobEvent::Log(message.clone()));
             if plugin_error.is_none() {
@@ -393,6 +403,15 @@ fn run_js(
         let progress_fn = Function::new(ctx.clone(), move |value: f64| {
             let value = value.clamp(0.0, 1.0) as f32;
             emit_progress(JobEvent::Progress(value));
+        })
+        .map_err(|e| anyhow!("{e}"))?;
+
+        let emit_url = emit.clone();
+        let url_fn = Function::new(ctx.clone(), move |url: String| {
+            let url = url.trim().to_string();
+            if !url.is_empty() {
+                emit_url(JobEvent::Url(url));
+            }
         })
         .map_err(|e| anyhow!("{e}"))?;
 
@@ -530,6 +549,7 @@ fn run_js(
         globals
             .set("__progress", progress_fn)
             .map_err(|e| anyhow!("{e}"))?;
+        globals.set("__url", url_fn).map_err(|e| anyhow!("{e}"))?;
         globals
             .set("__convertRaw", convert_js)
             .map_err(|e| anyhow!("{e}"))?;
@@ -574,6 +594,7 @@ fn run_js(
     files: files,
     log: function (m) {{ __log(String(m)); }},
     progress: function (v) {{ __progress(Number(v)); }},
+    url: function (u) {{ __url(String(u)); }},
     convert: function (f, fmt, opts) {{
       const p = (f && typeof f === "object") ? f.path : f;
       const r = JSON.parse(__convertRaw(String(p), String(fmt), JSON.stringify(opts || {{}})));

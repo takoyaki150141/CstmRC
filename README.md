@@ -96,6 +96,24 @@ powershell -ExecutionPolicy Bypass -File packaging\uninstall.ps1
 
 「プラグイン設定」では、操作の有効・無効、プラグインフォルダを開く、プラグインの再読み込みができます。閉じるときはウィンドウの×を使います。
 
+## アップロード
+
+ファイルを好きなサービスへアップロードし、返ってきた URL をクリップボードへコピーできます。アップロード先そのものは同梱していません。使う人がプラグインとして用意します。
+
+アップロード用のプラグインは、`plugin.json` の `category` を `"アップロード"` などにすると、右クリックメニューにその分類が出ます。
+
+ホストはプラグインから URL を受け取ると、クリップボードへコピーします。複数の URL が返った場合は改行で区切ってすべてコピーし、進捗画面にも表示します。MCP の `convert` は結果に `urls` を含めます。
+
+ネイティブプラグインは、アップロード後に次のイベントを返します。
+
+```json
+{"type":"url","url":"https://example.com/file"}
+```
+
+JS プラグインでは `ctx.url()` を使えます。ただし JS の sandbox にはネットワークがないため、実際のアップロードはネイティブプラグインで行います。
+
+Rust の雛形は `templates/upload-plugin` にあります。`upload()` を自分のサービスに合わせて実装してください。
+
 ## その他の形式\n\n「変換」→「その他」→「FFmpegで変換」を選ぶと、ホスト画面が開く。出力形式の一覧から変換先を選んで実行する。\n\n- FFmpeg がファイルとして出力できる拡張子を 207 個用意している。\n- 映像・音声・画像の既定コーデックで変換する。\n- 特殊なコーデックやオプションを指定したい場合は、個別の形式を使うか、プラグインを追加する。\n\n## MCP サーバー
 
 `ExtensionChange.exe --mcp` で MCP サーバーとして起動する。stdio で JSON-RPC を改行区切りでやり取りし、GUI は開かない。
@@ -138,7 +156,7 @@ MCP クライアントの設定例:
 }
 ```
 
-`output_dir` を省略するか空にすると、入力ファイルと同じフォルダへ出力する。\n\n`create_plugin` は `%LOCALAPPDATA%\\ExtensionChange\\plugins\\<id>\\` に雛形を作る。`runtime` は `js`、`csharp`、`rust`。`handler` は JS のときに `image`、`video`、`audio`、`font`、`schematic`、`custom` を選ぶ。\n\n```json\n{\n  "id": "pdf-tools",\n  "name": "PDFツール",\n  "category": "PDFに変換",\n  "extensions": ["pdf"],\n  "actions": [\n    { "id": "png", "name": "PNGに変換" }\n  ],\n  "runtime": "js",\n  "handler": "custom"\n}\n```\n\n作成後はプラグイン設定から再読み込みする。C# / Rust は生成されたプロジェクトをビルドして exe をプラグインのフォルダへ置く。\n\nMCP サーバーはローカル専用で、認証はない。起動できるプロセスは、このアプリの権限でファイルを読み書きできる。
+`output_dir` を省略するか空にすると、入力ファイルと同じフォルダへ出力する。\n\n`create_plugin` は `%LOCALAPPDATA%\\ExtensionChange\\plugins\\<id>\\` に雛形を作る。`runtime` は `js`、`csharp`、`rust`。`handler` は JS のときに `image`、`video`、`audio`、`font`、`schematic`、`custom` を選ぶ。`runtime` が `rust` なら `upload` も選べ、アップロード用の雛形ができる。\n\n```json\n{\n  "id": "pdf-tools",\n  "name": "PDFツール",\n  "category": "PDFに変換",\n  "extensions": ["pdf"],\n  "actions": [\n    { "id": "png", "name": "PNGに変換" }\n  ],\n  "runtime": "js",\n  "handler": "custom"\n}\n```\n\n作成後はプラグイン設定から再読み込みする。C# / Rust は生成されたプロジェクトをビルドして exe をプラグインのフォルダへ置く。\n\nMCP サーバーはローカル専用で、認証はない。起動できるプロセスは、このアプリの権限でファイルを読み書きできる。
 
 ## プラグイン
 
@@ -188,6 +206,7 @@ module.exports = function (ctx) {
 | `outputDir` | 出力先。未指定なら空文字 |
 | `log(message)` | ログへ1行追加する |
 | `progress(value)` | 進捗を 0 から 1 で指定する |
+| `url(text)` | URL を結果として返す。ホストがクリップボードへコピーする |
 | `convert(file, format, options)` | 画像を変換し、出力パスを返す |
 | `video(file, format, options)` | 動画を変換し、出力パスを返す |
 | `audio(file, format, options)` | 音声を変換し、出力パスを返す |
@@ -279,6 +298,7 @@ Copy-Item plugin.json $dst
 {"type":"log","message":"copied a.txt"}
 {"type":"progress","value":0.5}
 {"type":"done","input":"C:\\...\\a.txt","output":"C:\\...\\a-copy.txt"}
+{"type":"url","url":"https://example.com/file"}
 {"type":"error","message":"..."}
 ```
 
@@ -315,6 +335,8 @@ GUI は `native-windows-gui` で組んだネイティブ Win32 です。WebView 
 JS プラグインは QuickJS の sandbox で動き、能力はホストが渡した関数だけに限られます。変換できる入力は右クリックで選ばれたファイルだけで、出力先も GUI で指定した場所か元のフォルダに限ります。1回の実行にメモリ 64MB、時間 30分の上限を掛けています。
 
 C# / Rust のネイティブプラグインは別プロセスで動きますが、sandbox はありません。ホストと同じユーザー権限でファイル、ネットワーク、プロセス起動を使えます。信頼できるプラグインだけを入れてください。ホストは 30分でプラグインを停止します。
+
+アップロードもネイティブプラグインが行います。送信先と送る内容はプラグインが決めるため、アップロード用のプラグインも信頼できるものだけを使ってください。
 
 同梱の `schem-convert.exe` は固定の引数で呼びます。JS プラグインから任意のコマンドは実行できません。
 
