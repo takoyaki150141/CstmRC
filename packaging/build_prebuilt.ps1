@@ -26,14 +26,35 @@ if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $stage | Out-Null
 
 Copy-Item (Join-Path $root 'target\release\ExtensionChange.exe') $stage
-Copy-Item (Join-Path $root 'target\release\extension_change_shell.dll') $stage
+Copy-Item (Join-Path $root 'target\release\extension_change_shell.dll') (Join-Path $stage 'shell_ext.dll')
 Copy-Item (Join-Path $root 'packaging\AppxManifest.xml') $stage
 Copy-Item (Join-Path $root 'packaging\Images') $stage -Recurse
 Copy-Item (Join-Path $root 'plugins') $stage -Recurse
-Copy-Item (Join-Path $root 'tools\schem-convert\schem-convert.exe') $stage
-Copy-Item 'C:\bin\ffmpeg.exe' $stage
-Get-ChildItem 'C:\bin' -Filter 'av*.dll' | Copy-Item -Destination $stage
-Get-ChildItem 'C:\bin' -Filter 'sw*.dll' | Copy-Item -Destination $stage
+
+$ffmpeg = $env:EXTENSION_CHANGE_FFMPEG
+if (-not $ffmpeg -or -not (Test-Path $ffmpeg)) {
+    $found = Get-Command ffmpeg.exe -ErrorAction SilentlyContinue
+    if ($found) { $ffmpeg = $found.Source }
+}
+if (-not $ffmpeg -or -not (Test-Path $ffmpeg)) {
+    $candidate = 'C:\bin\ffmpeg.exe'
+    if (Test-Path $candidate) { $ffmpeg = $candidate }
+}
+if ($ffmpeg -and (Test-Path $ffmpeg)) {
+    Copy-Item $ffmpeg $stage
+    $ffmpegDir = Split-Path $ffmpeg -Parent
+    Get-ChildItem $ffmpegDir -Filter 'av*.dll' -ErrorAction SilentlyContinue | Copy-Item -Destination $stage
+    Get-ChildItem $ffmpegDir -Filter 'sw*.dll' -ErrorAction SilentlyContinue | Copy-Item -Destination $stage
+} else {
+    Write-Warning 'ffmpeg.exe が見つかりません。動画・音声の変換は同梱されません。'
+}
+
+$schem = Join-Path $root 'tools\schem-convert\schem-convert.exe'
+if (Test-Path $schem) {
+    Copy-Item $schem $stage
+} else {
+    Write-Warning 'schem-convert.exe が見つかりません。Minecraft 構造物の変換は同梱されません。'
+}
 
 if (Test-Path $msix) { Remove-Item $msix -Force }
 & $makeappx pack /d $stage /p $msix /o
