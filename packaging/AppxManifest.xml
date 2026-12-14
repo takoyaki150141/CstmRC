@@ -10,7 +10,7 @@
   <Identity
     Name="ExtensionChange"
     Publisher="CN=ExtensionChange"
-    Version="0.11.5.0"
+    Version="0.12.0.0"
     ProcessorArchitecture="x64" />
 
   <Properties>
@@ -40,6 +40,7 @@
           <com:ComServer>
             <com:SurrogateServer DisplayName="ExtensionChange">
               <com:Class Id="1f3d8c2a-9e4b-4b7a-8c2d-6e5f4a3b2c10" Path="shell_ext.dll" ThreadingModel="STA" />
+              <com:Class Id="7b1e4a2c-3d5f-4a6b-9c8d-1e2f3a4b5c6d" Path="shell_ext.dll" ThreadingModel="STA" />
             </com:SurrogateServer>
           </com:ComServer>
         </com:Extension>
@@ -47,6 +48,7 @@
           <desktop4:FileExplorerContextMenus>
             <desktop4:ItemType Type="*">
               <desktop4:Verb Id="ExtensionChange" Clsid="1f3d8c2a-9e4b-4b7a-8c2d-6e5f4a3b2c10" />
+              <desktop4:Verb Id="ExtensionChangeUpload" Clsid="7b1e4a2c-3d5f-4a6b-9c8d-1e2f3a4b5c6d" />
             </desktop4:ItemType>
           </desktop4:FileExplorerContextMenus>
         </desktop4:Extension>

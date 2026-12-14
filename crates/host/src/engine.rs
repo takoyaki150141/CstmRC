@@ -230,13 +230,19 @@ fn run_native(
         .with_context(|| format!("native plugin failed to start: {}", entry.display()))?;
 
     {
-        let mut stdin = child.stdin.take().context("native plugin stdin unavailable")?;
+        let mut stdin = child
+            .stdin
+            .take()
+            .context("native plugin stdin unavailable")?;
         stdin
             .write_all(request.to_string().as_bytes())
             .with_context(|| format!("failed to send request to {}", entry.display()))?;
     }
 
-    let stdout = child.stdout.take().context("native plugin stdout unavailable")?;
+    let stdout = child
+        .stdout
+        .take()
+        .context("native plugin stdout unavailable")?;
     let (tx, rx) = mpsc::channel::<String>();
     let reader = thread::spawn(move || {
         for line in BufReader::new(stdout).lines() {
@@ -251,7 +257,10 @@ fn run_native(
         }
     });
 
-    let stderr = child.stderr.take().context("native plugin stderr unavailable")?;
+    let stderr = child
+        .stderr
+        .take()
+        .context("native plugin stderr unavailable")?;
     let stderr_reader = thread::spawn(move || {
         let mut buf = Vec::new();
         let _ = BufReader::new(stderr).read_to_end(&mut buf);
@@ -311,22 +320,11 @@ fn run_native(
 #[derive(Debug, serde::Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 enum NativeEvent {
-    Log {
-        message: String,
-    },
-    Progress {
-        value: f64,
-    },
-    Done {
-        input: String,
-        output: String,
-    },
-    Url {
-        url: String,
-    },
-    Error {
-        message: String,
-    },
+    Log { message: String },
+    Progress { value: f64 },
+    Done { input: String, output: String },
+    Url { url: String },
+    Error { message: String },
 }
 
 fn handle_native_line(line: &str, emit: &Emit, plugin_error: &mut Option<String>) {
@@ -515,6 +513,24 @@ fn run_js(
             }
         })
         .map_err(|e| anyhow!("{e}"))?;
+
+        let md_text_fn = convert.clone();
+        let markdown_to_text_js = Function::new(ctx.clone(), move |path: String| -> String {
+            match md_text_fn.markdown_to_text(&path) {
+                Ok(path) => serde_json::json!({ "ok": true, "path": path }).to_string(),
+                Err(e) => serde_json::json!({ "ok": false, "error": e.to_string() }).to_string(),
+            }
+        })
+        .map_err(|e| anyhow!("{e}"))?;
+
+        let text_md_fn = convert.clone();
+        let text_to_markdown_js = Function::new(ctx.clone(), move |path: String| -> String {
+            match text_md_fn.text_to_markdown(&path) {
+                Ok(path) => serde_json::json!({ "ok": true, "path": path }).to_string(),
+                Err(e) => serde_json::json!({ "ok": false, "error": e.to_string() }).to_string(),
+            }
+        })
+        .map_err(|e| anyhow!("{e}"))?;
         let font_fn = convert.clone();
         let font_js = Function::new(
             ctx.clone(),
@@ -575,6 +591,12 @@ fn run_js(
             .set("__markdownToEpubRaw", markdown_to_epub_js)
             .map_err(|e| anyhow!("{e}"))?;
         globals
+            .set("__markdownToTextRaw", markdown_to_text_js)
+            .map_err(|e| anyhow!("{e}"))?;
+        globals
+            .set("__textToMarkdownRaw", text_to_markdown_js)
+            .map_err(|e| anyhow!("{e}"))?;
+        globals
             .set("__meshRaw", mesh_js)
             .map_err(|e| anyhow!("{e}"))?;
         globals
@@ -623,6 +645,18 @@ fn run_js(
       const p = (f && typeof f === "object") ? f.path : f;
       const r = JSON.parse(__markdownToEpubRaw(String(p)));
       if (!r.ok) throw new Error(r.error || "Markdown to EPUB failed");
+      return r.path;
+    }},
+    markdownToText: function (f) {{
+      const p = (f && typeof f === "object") ? f.path : f;
+      const r = JSON.parse(__markdownToTextRaw(String(p)));
+      if (!r.ok) throw new Error(r.error || "Markdown to text failed");
+      return r.path;
+    }},
+    textToMarkdown: function (f) {{
+      const p = (f && typeof f === "object") ? f.path : f;
+      const r = JSON.parse(__textToMarkdownRaw(String(p)));
+      if (!r.ok) throw new Error(r.error || "Text to Markdown failed");
       return r.path;
     }},
     mesh: function (f, fmt, opts) {{
@@ -1199,9 +1233,7 @@ impl ConvertContext {
         convert: fn(&Path, &Path) -> anyhow::Result<()>,
     ) -> anyhow::Result<String> {
         let input = self.checked_input(path)?;
-        let target = PathBuf::from(
-            self.target_name_for(&input.to_string_lossy(), target_ext)?,
-        );
+        let target = PathBuf::from(self.target_name_for(&input.to_string_lossy(), target_ext)?);
         convert(&input, &target)?;
         (self.emit)(JobEvent::FileDone {
             input: input.clone(),
@@ -1224,6 +1256,14 @@ impl ConvertContext {
 
     pub fn markdown_to_epub(&self, path: &str) -> anyhow::Result<String> {
         self.document_convert(path, "epub", crate::document::markdown_to_epub)
+    }
+
+    pub fn markdown_to_text(&self, path: &str) -> anyhow::Result<String> {
+        self.document_convert(path, "txt", crate::document::markdown_to_text)
+    }
+
+    pub fn text_to_markdown(&self, path: &str) -> anyhow::Result<String> {
+        self.document_convert(path, "md", crate::document::text_to_markdown)
     }
     pub fn mesh(&self, path: &str, format: &str, _options: &str) -> anyhow::Result<String> {
         let input = self.checked_input(path)?;
@@ -1425,15 +1465,14 @@ fn normalize_mesh_ext(ext: &str) -> anyhow::Result<String> {
 fn normalize_ext(ext: &str) -> anyhow::Result<String> {
     let ext = ext.trim().trim_start_matches('.').to_ascii_lowercase();
     match ext.as_str() {
-        "png" | "jpg" | "jpeg" | "webp" | "bmp" | "gif" | "tif" | "tiff" | "ico" | "avif" | "jxl" | "tga" | "pnm" | "qoi" => {
-            Ok(if ext == "jpeg" {
-                "jpg".into()
-            } else if ext == "tif" {
-                "tiff".into()
-            } else {
-                ext
-            })
-        }
+        "png" | "jpg" | "jpeg" | "webp" | "bmp" | "gif" | "tif" | "tiff" | "ico" | "avif"
+        | "jxl" | "tga" | "pnm" | "qoi" => Ok(if ext == "jpeg" {
+            "jpg".into()
+        } else if ext == "tif" {
+            "tiff".into()
+        } else {
+            ext
+        }),
         _ => bail!("unsupported output format: {ext}"),
     }
 }

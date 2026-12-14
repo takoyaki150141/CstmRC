@@ -1,0 +1,509 @@
+import { CheckBox, ComboBox, LineEdit, ListView, ScrollView } from "std-widgets.slint";
+
+export struct FileRow {
+    name: string,
+    kind: string,
+    size: string,
+}
+
+export struct PluginRow {
+    label: string,
+    enabled: bool,
+}
+
+component SectionTitle inherits Text {
+    font-family: "Yu Gothic UI";
+    font-size: 13px;
+    font-weight: 700;
+    color: #111827;
+    vertical-alignment: center;
+}
+
+component BodyText inherits Text {
+    font-family: "Yu Gothic UI";
+    font-size: 12px;
+    color: #374151;
+    vertical-alignment: center;
+}
+
+component MutedText inherits Text {
+    font-family: "Yu Gothic UI";
+    font-size: 11px;
+    color: #6B7280;
+    vertical-alignment: center;
+}
+
+component PrimaryButton inherits Rectangle {
+    in property <string> label;
+    in property <bool> active: true;
+    callback clicked();
+    height: 44px;
+    border-radius: 8px;
+    background: !active ? #E5E7EB : (touch.has-hover ? #1D4ED8 : #2563EB);
+    Text {
+        text: root.label;
+        color: root.active ? #FFFFFF : #9CA3AF;
+        font-family: "Yu Gothic UI";
+        font-size: 14px;
+        font-weight: 600;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            if (root.active) {
+                root.clicked();
+            }
+        }
+    }
+}
+
+component SecondaryButton inherits Rectangle {
+    in property <string> label;
+    callback clicked();
+    height: 32px;
+    border-radius: 6px;
+    border-width: 1px;
+    border-color: touch.has-hover ? #9CA3AF : #D1D5DB;
+    background: touch.has-hover ? #F3F4F6 : #FFFFFF;
+    Text {
+        text: root.label;
+        color: #374151;
+        font-family: "Yu Gothic UI";
+        font-size: 12px;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+component ProgressLine inherits Rectangle {
+    in property <float> value: 0;
+    in property <bool> active: false;
+    in property <float> pulse: 0;
+    height: 6px;
+    border-radius: 3px;
+    background: #E5E7EB;
+    Rectangle {
+        visible: !root.active || root.value > 0;
+        width: parent.width * root.value;
+        height: parent.height;
+        border-radius: 3px;
+        background: #2563EB;
+    }
+    Rectangle {
+        visible: root.active && root.value <= 0;
+        width: 96px;
+        x: (parent.width - 96px) * root.pulse;
+        height: parent.height;
+        border-radius: 3px;
+        background: #93C5FD;
+    }
+}
+
+export component MainWindow inherits Window {
+    title: "Extension Change";
+    width: 960px;
+    height: 640px;
+    background: #F7F8FA;
+
+    in property <string> version;
+    in property <int> file-count: 0;
+    in property <[FileRow]> files;
+    in property <[string]> actions;
+    in property <[string]> formats;
+    in-out property <int> current-action: 0;
+    in-out property <int> current-format: 0;
+    in property <int> ffmpeg-index: -1;
+    property <bool> show-format: root.current-action == root.ffmpeg-index;
+    in-out property <string> output-dir: "";
+    in property <[string]> logs;
+    in property <float> progress: 0;
+    in property <float> pulse: 0;
+    in property <string> status: "待機中";
+    in property <bool> busy: false;
+    in property <bool> can-run: false;
+
+    callback run();
+    callback browse();
+    callback open-settings();
+
+    VerticalLayout {
+        padding: 0;
+        spacing: 0;
+
+        Rectangle {
+            height: 72px;
+            background: #FFFFFF;
+            HorizontalLayout {
+                padding-left: 24px;
+                padding-right: 24px;
+                spacing: 16px;
+                VerticalLayout {
+                    alignment: center;
+                    spacing: 2px;
+                    Text {
+                        text: "Extension Change";
+                        font-family: "Yu Gothic UI";
+                        font-size: 22px;
+                        font-weight: 700;
+                        color: #111827;
+                    }
+                    MutedText {
+                        text: "v" + root.version;
+                    }
+                }
+                Rectangle {
+                    horizontal-stretch: 1;
+                }
+                SecondaryButton {
+                    width: 120px;
+                    label: "設定";
+                    clicked => {
+                        root.open-settings();
+                    }
+                }
+            }
+        }
+
+        Rectangle {
+            height: 1px;
+            background: #E4E4E4;
+        }
+
+        HorizontalLayout {
+            padding: 16px;
+            spacing: 16px;
+
+            Rectangle {
+                horizontal-stretch: 1;
+                background: #FFFFFF;
+                border-radius: 10px;
+                border-width: 1px;
+                border-color: #ECEDF0;
+                VerticalLayout {
+                    padding: 16px;
+                    spacing: 10px;
+
+                    SectionTitle {
+                        text: "ファイル (" + root.file-count + ")";
+                    }
+
+                    Rectangle {
+                        height: 198px;
+                        background: #FFFFFF;
+                        border-radius: 6px;
+                        border-width: 1px;
+                        border-color: #E5E7EB;
+                        clip: true;
+                        VerticalLayout {
+                            spacing: 0;
+                            Rectangle {
+                                height: 28px;
+                                background: #F9FAFB;
+                                HorizontalLayout {
+                                    padding-left: 8px;
+                                    padding-right: 8px;
+                                    BodyText {
+                                        text: "名前";
+                                        width: 320px;
+                                        font-weight: 600;
+                                    }
+                                    BodyText {
+                                        text: "種類";
+                                        width: 80px;
+                                        font-weight: 600;
+                                    }
+                                    BodyText {
+                                        text: "サイズ";
+                                        horizontal-stretch: 1;
+                                        font-weight: 600;
+                                    }
+                                }
+                            }
+                            Rectangle {
+                                height: 1px;
+                                background: #E5E7EB;
+                            }
+                            ListView {
+                                vertical-stretch: 1;
+                                for row in root.files : Rectangle {
+                                    height: 28px;
+                                    HorizontalLayout {
+                                        padding-left: 8px;
+                                        padding-right: 8px;
+                                        BodyText {
+                                            text: row.name;
+                                            width: 320px;
+                                            overflow: elide;
+                                        }
+                                        BodyText {
+                                            text: row.kind;
+                                            width: 80px;
+                                            overflow: elide;
+                                        }
+                                        BodyText {
+                                            text: row.size;
+                                            horizontal-stretch: 1;
+                                            overflow: elide;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    SectionTitle {
+                        text: "操作";
+                    }
+                    ComboBox {
+                        model: root.actions;
+                        current-index <=> root.current-action;
+                    }
+
+                    SectionTitle {
+                        text: "出力先（空欄なら元のフォルダ）";
+                    }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        LineEdit {
+                            height: 32px;
+                            horizontal-stretch: 1;
+                            text <=> root.output-dir;
+                        }
+                        SecondaryButton {
+                            width: 100px;
+                            label: "参照";
+                            clicked => {
+                                root.browse();
+                            }
+                        }
+                    }
+
+                    if root.show-format : VerticalLayout {
+                        spacing: 6px;
+                        SectionTitle {
+                            text: "出力形式（その他）";
+                        }
+                        ComboBox {
+                            model: root.formats;
+                            current-index <=> root.current-format;
+                        }
+                    }
+
+                    Rectangle {
+                        vertical-stretch: 1;
+                    }
+
+                    PrimaryButton {
+                        label: root.busy ? "実行中..." : "実行";
+                        active: root.can-run;
+                        clicked => {
+                            root.run();
+                        }
+                    }
+                }
+            }
+
+            Rectangle {
+                width: 304px;
+                background: #FFFFFF;
+                border-radius: 10px;
+                border-width: 1px;
+                border-color: #ECEDF0;
+                VerticalLayout {
+                    padding: 16px;
+                    spacing: 10px;
+
+                    SectionTitle {
+                        text: "ログ";
+                    }
+
+                    Rectangle {
+                        vertical-stretch: 1;
+                        background: #FAFAFB;
+                        border-radius: 6px;
+                        border-width: 1px;
+                        border-color: #E5E7EB;
+                        clip: true;
+                        ListView {
+                            height: 100%;
+                            for line in root.logs : Rectangle {
+                                height: 24px;
+                                Text {
+                                    x: 8px;
+                                    width: parent.width - 16px;
+                                    text: line;
+                                    font-family: "Yu Gothic UI";
+                                    font-size: 11px;
+                                    color: #374151;
+                                    vertical-alignment: center;
+                                    overflow: elide;
+                                }
+                            }
+                        }
+                    }
+
+                    ProgressLine {
+                        value: root.progress;
+                        active: root.busy;
+                        pulse: root.pulse;
+                    }
+                    MutedText {
+                        text: root.status;
+                        height: 34px;
+                        wrap: word-wrap;
+                        vertical-alignment: top;
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component SettingsWindow inherits Window {
+    title: "設定";
+    width: 820px;
+    height: 640px;
+    background: #F7F8FA;
+
+    in property <[PluginRow]> plugins;
+
+    callback toggle(int, bool);
+    callback save();
+    callback open-folder();
+    callback reload();
+
+    VerticalLayout {
+        padding: 0;
+        spacing: 0;
+
+        Rectangle {
+            height: 82px;
+            background: #FFFFFF;
+            VerticalLayout {
+                padding: 20px;
+                spacing: 2px;
+                Text {
+                    text: "設定";
+                    font-family: "Yu Gothic UI";
+                    font-size: 22px;
+                    font-weight: 700;
+                    color: #111827;
+                }
+                MutedText {
+                    text: "使うプラグインを選びます";
+                }
+            }
+        }
+
+        Rectangle {
+            height: 1px;
+            background: #E4E4E4;
+        }
+
+        VerticalLayout {
+            padding: 16px;
+            spacing: 12px;
+
+            Rectangle {
+                vertical-stretch: 1;
+                background: #FFFFFF;
+                border-radius: 10px;
+                border-width: 1px;
+                border-color: #ECEDF0;
+                ScrollView {
+                    width: 100%;
+                    height: 100%;
+                    VerticalLayout {
+                        padding: 12px;
+                        spacing: 2px;
+                        for row[index] in root.plugins : CheckBox {
+                            text: row.label;
+                            checked: row.enabled;
+                            toggled => {
+                                root.toggle(index, self.checked);
+                            }
+                        }
+                    }
+                }
+            }
+
+            HorizontalLayout {
+                spacing: 8px;
+                PrimaryButton {
+                    width: 240px;
+                    label: "保存";
+                    clicked => {
+                        root.save();
+                    }
+                }
+                SecondaryButton {
+                    width: 240px;
+                    label: "フォルダを開く";
+                    clicked => {
+                        root.open-folder();
+                    }
+                }
+                SecondaryButton {
+                    width: 240px;
+                    label: "再読み込み";
+                    clicked => {
+                        root.reload();
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component ProgressWindow inherits Window {
+    title: "処理中";
+    width: 440px;
+    height: 180px;
+    background: #FFFFFF;
+
+    in property <string> heading;
+    in property <string> status;
+    in property <float> progress;
+    in property <float> pulse: 0;
+    in property <bool> finished;
+
+    callback dismiss();
+
+    VerticalLayout {
+        padding: 20px;
+        spacing: 10px;
+        Text {
+            text: root.heading;
+            font-family: "Yu Gothic UI";
+            font-size: 14px;
+            font-weight: 700;
+            color: #111827;
+            overflow: elide;
+        }
+        MutedText {
+            text: root.status;
+            height: 38px;
+            wrap: word-wrap;
+            vertical-alignment: top;
+        }
+        ProgressLine {
+            value: root.progress;
+            active: !root.finished;
+            pulse: root.pulse;
+        }
+        PrimaryButton {
+            label: root.finished ? "閉じる" : "キャンセル";
+            clicked => {
+                root.dismiss();
+            }
+        }
+    }
+}

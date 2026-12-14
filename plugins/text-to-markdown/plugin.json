@@ -1,0 +1,11 @@
+{
+  "id": "text-to-markdown",
+  "name": "テキスト→Markdown",
+  "category": "文書に変換",
+  "description": "プレーンテキストを Markdown として保存します。",
+  "extensions": ["txt"],
+  "actions": [
+    { "id": "md", "name": "Markdownに変換" }
+  ],
+  "entry": "index.js"
+}

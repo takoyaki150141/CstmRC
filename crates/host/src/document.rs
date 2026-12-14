@@ -4,7 +4,7 @@ use std::path::Path;
 
 use anyhow::{anyhow, Context as _, Result};
 use calamine::{open_workbook_auto, Data, Reader};
-use pulldown_cmark::{html, Options, Parser};
+use pulldown_cmark::{html, Event, Options, Parser, Tag, TagEnd};
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipWriter};
 
@@ -16,9 +16,7 @@ pub fn excel_to_csv(input: &Path, output: &Path) -> Result<()> {
         .ok_or_else(|| anyhow!("workbook has no sheets"))??;
 
     let file = fs::File::create(output)?;
-    let mut writer = csv::WriterBuilder::new()
-        .flexible(true)
-        .from_writer(file);
+    let mut writer = csv::WriterBuilder::new().flexible(true).from_writer(file);
     for row in range.rows() {
         let record: Vec<String> = row.iter().map(cell_text).collect();
         writer.write_record(record)?;
@@ -136,6 +134,148 @@ pub fn markdown_to_epub(input: &Path, output: &Path) -> Result<()> {
 
     zip.finish()?;
     Ok(())
+}
+
+pub fn text_to_markdown(input: &Path, output: &Path) -> Result<()> {
+    let text = fs::read_to_string(input)?;
+    let mut markdown = text.trim_start_matches('\u{feff}').replace("\r\n", "\n");
+    if markdown.contains('\r') {
+        markdown = markdown.replace('\r', "\n");
+    }
+    if !markdown.is_empty() && !markdown.ends_with('\n') {
+        markdown.push('\n');
+    }
+    fs::write(output, markdown)?;
+    Ok(())
+}
+
+pub fn markdown_to_text(input: &Path, output: &Path) -> Result<()> {
+    let markdown = fs::read_to_string(input)?;
+    let text = render_text(markdown.trim_start_matches('\u{feff}'));
+    fs::write(output, text)?;
+    Ok(())
+}
+
+fn render_text(markdown: &str) -> String {
+    let mut options = Options::empty();
+    options.insert(Options::ENABLE_TABLES);
+    options.insert(Options::ENABLE_STRIKETHROUGH);
+    options.insert(Options::ENABLE_TASKLISTS);
+    let parser = Parser::new_ext(markdown, options);
+
+    let mut out = String::new();
+    let mut lists: Vec<Option<u64>> = Vec::new();
+    let mut cells = 0usize;
+
+    for event in parser {
+        match event {
+            Event::Start(tag) => match tag {
+                Tag::Paragraph | Tag::Heading { .. } | Tag::HtmlBlock => block(&mut out),
+                Tag::BlockQuote(_) => block(&mut out),
+                Tag::CodeBlock(_) => block(&mut out),
+                Tag::List(start) => {
+                    block(&mut out);
+                    lists.push(start);
+                }
+                Tag::Item => {
+                    end_line(&mut out);
+                    let depth = lists.len().saturating_sub(1);
+                    out.push_str(&"  ".repeat(depth));
+                    match lists.last_mut().and_then(|value| value.as_mut()) {
+                        Some(number) => {
+                            out.push_str(&format!("{number}. "));
+                            *number += 1;
+                        }
+                        None => out.push_str("- "),
+                    }
+                }
+                Tag::FootnoteDefinition(label) => {
+                    block(&mut out);
+                    out.push_str(&format!("[{label}] "));
+                }
+                Tag::DefinitionList => block(&mut out),
+                Tag::DefinitionListTitle => {}
+                Tag::DefinitionListDefinition => {
+                    end_line(&mut out);
+                    out.push_str("  ");
+                }
+                Tag::Table(_) => block(&mut out),
+                Tag::TableHead => cells = 0,
+                Tag::TableRow => {
+                    cells = 0;
+                    end_line(&mut out);
+                }
+                Tag::TableCell => {
+                    if cells > 0 {
+                        out.push('\t');
+                    }
+                    cells += 1;
+                }
+                Tag::Emphasis | Tag::Strong | Tag::Strikethrough => {}
+                Tag::Link { .. } | Tag::Image { .. } => {}
+                Tag::MetadataBlock(_) => {}
+            },
+            Event::End(tag) => match tag {
+                TagEnd::Paragraph | TagEnd::Heading(_) => end_line(&mut out),
+                TagEnd::BlockQuote(_) => end_line(&mut out),
+                TagEnd::CodeBlock => end_line(&mut out),
+                TagEnd::HtmlBlock => end_line(&mut out),
+                TagEnd::List(_) => {
+                    lists.pop();
+                    end_line(&mut out);
+                }
+                TagEnd::Item => end_line(&mut out),
+                TagEnd::FootnoteDefinition => end_line(&mut out),
+                TagEnd::DefinitionList => end_line(&mut out),
+                TagEnd::DefinitionListTitle => end_line(&mut out),
+                TagEnd::DefinitionListDefinition => end_line(&mut out),
+                TagEnd::Table => end_line(&mut out),
+                TagEnd::TableHead => end_line(&mut out),
+                TagEnd::TableRow => end_line(&mut out),
+                TagEnd::TableCell => {}
+                TagEnd::Emphasis | TagEnd::Strong | TagEnd::Strikethrough => {}
+                TagEnd::Link | TagEnd::Image => {}
+                TagEnd::MetadataBlock(_) => {}
+            },
+            Event::Text(text) => out.push_str(&text),
+            Event::Code(code) => out.push_str(&code),
+            Event::InlineMath(math) | Event::DisplayMath(math) => out.push_str(&math),
+            Event::Html(html) | Event::InlineHtml(html) => out.push_str(&html),
+            Event::FootnoteReference(label) => out.push_str(&format!("[{label}]")),
+            Event::SoftBreak | Event::HardBreak => end_line(&mut out),
+            Event::Rule => {
+                block(&mut out);
+                out.push_str("----------");
+                end_line(&mut out);
+            }
+            Event::TaskListMarker(checked) => out.push_str(if checked { "[x] " } else { "[ ] " }),
+        }
+    }
+
+    let mut text = out.trim_end().to_string();
+    if !text.is_empty() {
+        text.push('\n');
+    }
+    text
+}
+
+fn end_line(out: &mut String) {
+    if out.is_empty() {
+        return;
+    }
+    while out.ends_with(' ') || out.ends_with('\t') {
+        out.pop();
+    }
+    if !out.ends_with('\n') {
+        out.push('\n');
+    }
+}
+
+fn block(out: &mut String) {
+    end_line(out);
+    if !out.is_empty() && !out.ends_with("\n\n") {
+        out.push('\n');
+    }
 }
 
 fn escape_html(value: &str) -> String {

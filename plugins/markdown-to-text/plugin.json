@@ -1,0 +1,11 @@
+{
+  "id": "markdown-to-text",
+  "name": "Markdown→テキスト",
+  "category": "文書に変換",
+  "description": "Markdown の記法を外してプレーンテキストにします。",
+  "extensions": ["md", "markdown"],
+  "actions": [
+    { "id": "txt", "name": "テキストに変換" }
+  ],
+  "entry": "index.js"
+}

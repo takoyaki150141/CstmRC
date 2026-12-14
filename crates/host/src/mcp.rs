@@ -167,7 +167,11 @@ fn tools_list() -> Value {
     })
 }
 
-fn call_tool(request: &Value, plugin_dirs: &[PathBuf], config: &Config) -> Result<Value, (i32, String)> {
+fn call_tool(
+    request: &Value,
+    plugin_dirs: &[PathBuf],
+    config: &Config,
+) -> Result<Value, (i32, String)> {
     let params = request.get("params").cloned().unwrap_or_else(|| json!({}));
     let name = params
         .get("name")
@@ -212,7 +216,10 @@ fn create_plugin(arguments: &Value) -> Value {
         let Some(extension) = value.as_str() else {
             return tool_error("extensions must contain strings");
         };
-        let extension = extension.trim().trim_start_matches('.').to_ascii_lowercase();
+        let extension = extension
+            .trim()
+            .trim_start_matches('.')
+            .to_ascii_lowercase();
         if extension.is_empty() || extension.contains(['/', '\\']) {
             return tool_error("extensions must be simple file extensions");
         }
@@ -385,8 +392,8 @@ fn create_plugin(arguments: &Value) -> Value {
         "files": files,
         "next": next
     });
-    let text = serde_json::to_string_pretty(&structured)
-        .unwrap_or_else(|_| "{\"ok\":true}".to_string());
+    let text =
+        serde_json::to_string_pretty(&structured).unwrap_or_else(|_| "{\"ok\":true}".to_string());
     json!({
         "content": [{ "type": "text", "text": text }],
         "isError": false
@@ -412,7 +419,8 @@ fn write_file(path: &Path, contents: &str) -> Result<(), String> {
         std::fs::create_dir_all(parent)
             .map_err(|error| format!("failed to create {}: {error}", parent.display()))?;
     }
-    std::fs::write(path, contents).map_err(|error| format!("failed to write {}: {error}", path.display()))
+    std::fs::write(path, contents)
+        .map_err(|error| format!("failed to write {}: {error}", path.display()))
 }
 fn list_actions(plugin_dirs: &[PathBuf], config: &Config) -> Value {
     let actions = plugin::actions_many(plugin_dirs);
@@ -505,8 +513,8 @@ fn convert(arguments: &Value, plugin_dirs: &[PathBuf], config: &Config) -> Value
         "logs": events.logs,
         "progress": events.progress,
     });
-    let text = serde_json::to_string_pretty(&structured)
-        .unwrap_or_else(|_| "{\"ok\":true}".to_string());
+    let text =
+        serde_json::to_string_pretty(&structured).unwrap_or_else(|_| "{\"ok\":true}".to_string());
 
     json!({
         "content": [{ "type": "text", "text": text }],

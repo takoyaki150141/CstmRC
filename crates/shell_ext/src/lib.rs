@@ -9,12 +9,15 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 
 use extension_change_core::{config::Config, paths, plugin};
-use windows::core::{implement, IUnknown, Interface, PSTR, Ref, BOOL, GUID, HRESULT, PCWSTR, PWSTR};
+use windows::core::{
+    implement, IUnknown, Interface, Ref, BOOL, GUID, HRESULT, PCWSTR, PSTR, PWSTR,
+};
 use windows::Win32::Foundation::{
-    CLASS_E_CLASSNOTAVAILABLE, E_INVALIDARG, E_NOTIMPL, E_POINTER, HINSTANCE, HMODULE, S_FALSE, S_OK,
+    CLASS_E_CLASSNOTAVAILABLE, E_INVALIDARG, E_NOTIMPL, E_POINTER, HINSTANCE, HMODULE, S_FALSE,
+    S_OK,
 };
 use windows::Win32::System::Com::{
-    CoTaskMemAlloc, CoTaskMemFree, IDataObject, IBindCtx, IClassFactory, IClassFactory_Impl,
+    CoTaskMemAlloc, CoTaskMemFree, IBindCtx, IClassFactory, IClassFactory_Impl, IDataObject,
     DVASPECT_CONTENT, FORMATETC, STGMEDIUM, TYMED_HGLOBAL,
 };
 use windows::Win32::System::LibraryLoader::{
@@ -24,18 +27,50 @@ use windows::Win32::System::LibraryLoader::{
 use windows::Win32::System::Ole::ReleaseStgMedium;
 use windows::Win32::System::Registry::HKEY;
 use windows::Win32::UI::Shell::{
-    DragQueryFileW, HDROP, IContextMenu, IContextMenu_Impl, IEnumExplorerCommand,
+    DragQueryFileW, IContextMenu, IContextMenu_Impl, IEnumExplorerCommand,
     IEnumExplorerCommand_Impl, IExplorerCommand, IExplorerCommand_Impl, IShellExtInit,
-    IShellExtInit_Impl, IShellItemArray, CMINVOKECOMMANDINFO, SIGDN_FILESYSPATH,
+    IShellExtInit_Impl, IShellItemArray, CMINVOKECOMMANDINFO, HDROP, SIGDN_FILESYSPATH,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    AppendMenuW, CreatePopupMenu, DestroyMenu, InsertMenuW, HMENU, MF_BYPOSITION, MF_POPUP, MF_STRING,
+    AppendMenuW, CreatePopupMenu, DestroyMenu, InsertMenuW, HMENU, MF_BYPOSITION, MF_POPUP,
+    MF_STRING,
 };
 
-const CLSID_ROOT: GUID = GUID::from_u128(0x1f3d8c2a_9e4b_4b7a_8c2d_6e5f4a3b2c10);
+const CLSID_CONVERT: GUID = GUID::from_u128(0x1f3d8c2a_9e4b_4b7a_8c2d_6e5f4a3b2c10);
+const CLSID_UPLOAD: GUID = GUID::from_u128(0x7b1e4a2c_3d5f_4a6b_9c8d_1e2f3a4b5c6d);
 const ECS_ENABLED: u32 = 0;
 const ECS_HIDDEN: u32 = 2;
 const ECF_HASSUBCOMMANDS: u32 = 1;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum MenuMode {
+    Convert,
+    Upload,
+}
+
+impl MenuMode {
+    fn title(self) -> &'static str {
+        match self {
+            MenuMode::Convert => "変換",
+            MenuMode::Upload => "アップロード",
+        }
+    }
+
+    fn clsid(self) -> GUID {
+        match self {
+            MenuMode::Convert => CLSID_CONVERT,
+            MenuMode::Upload => CLSID_UPLOAD,
+        }
+    }
+
+    fn matches_category(self, category: &str) -> bool {
+        let upload = category.starts_with("アップロード");
+        match self {
+            MenuMode::Convert => !upload,
+            MenuMode::Upload => upload,
+        }
+    }
+}
 
 #[derive(Clone)]
 struct ActionSpec {
@@ -55,20 +90,22 @@ struct CategorySpec {
 struct RootCommand {
     files: RefCell<Vec<String>>,
     commands: RefCell<HashMap<u32, String>>,
+    mode: MenuMode,
 }
 
 impl RootCommand {
-    fn new() -> Self {
+    fn new(mode: MenuMode) -> Self {
         Self {
             files: RefCell::new(Vec::new()),
             commands: RefCell::new(HashMap::new()),
+            mode,
         }
     }
 }
 
 impl IExplorerCommand_Impl for RootCommand_Impl {
     fn GetTitle(&self, _items: Ref<IShellItemArray>) -> windows::core::Result<PWSTR> {
-        Ok(to_pwstr("変換"))
+        Ok(to_pwstr(self.mode.title()))
     }
 
     fn GetIcon(&self, _items: Ref<IShellItemArray>) -> windows::core::Result<PWSTR> {
@@ -80,7 +117,7 @@ impl IExplorerCommand_Impl for RootCommand_Impl {
     }
 
     fn GetCanonicalName(&self) -> windows::core::Result<GUID> {
-        Ok(CLSID_ROOT)
+        Ok(self.mode.clsid())
     }
 
     fn GetState(&self, items: Ref<IShellItemArray>, _slow: BOOL) -> windows::core::Result<u32> {
@@ -88,7 +125,7 @@ impl IExplorerCommand_Impl for RootCommand_Impl {
         if files.is_empty() {
             return Ok(ECS_ENABLED);
         }
-        let actions = enabled_actions();
+        let actions = enabled_actions_for(self.mode);
         if actions.iter().any(|action| {
             files
                 .iter()
@@ -115,7 +152,7 @@ impl IExplorerCommand_Impl for RootCommand_Impl {
     }
 
     fn EnumSubCommands(&self) -> windows::core::Result<IEnumExplorerCommand> {
-        let items = flat_actions();
+        let items = flat_actions(self.mode);
         let enumerator = EnumCommands {
             items: Arc::new(items),
             index: AtomicUsize::new(0),
@@ -188,7 +225,7 @@ impl IContextMenu_Impl for RootCommand_Impl {
 
         let mut next_id = idcmdfirst;
         let mut category_count = 0usize;
-        for category in enabled_categories() {
+        for category in enabled_categories(self.mode) {
             let actions: Vec<ActionSpec> = category
                 .actions
                 .into_iter()
@@ -212,12 +249,7 @@ impl IContextMenu_Impl for RootCommand_Impl {
                 }
                 let title = wide(&action.title);
                 unsafe {
-                    AppendMenuW(
-                        submenu,
-                        MF_STRING,
-                        next_id as usize,
-                        PCWSTR(title.as_ptr()),
-                    );
+                    AppendMenuW(submenu, MF_STRING, next_id as usize, PCWSTR(title.as_ptr()));
                 }
                 commands.insert(next_id, action.key);
                 next_id += 1;
@@ -244,7 +276,7 @@ impl IContextMenu_Impl for RootCommand_Impl {
             return S_FALSE;
         }
 
-        let title = wide("変換");
+        let title = wide(self.mode.title());
         unsafe {
             InsertMenuW(
                 hmenu,
@@ -543,7 +575,9 @@ impl IEnumExplorerCommand_Impl for EnumCategories_Impl {
 }
 
 #[implement(IClassFactory)]
-struct Factory;
+struct Factory {
+    mode: MenuMode,
+}
 
 impl IClassFactory_Impl for Factory_Impl {
     fn CreateInstance(
@@ -558,7 +592,7 @@ impl IClassFactory_Impl for Factory_Impl {
         unsafe {
             *object = std::ptr::null_mut();
         }
-        let command: IExplorerCommand = RootCommand::new().into();
+        let command: IExplorerCommand = RootCommand::new(self.mode).into();
         let hr = unsafe { command.query(riid, object) };
         hr.ok()
     }
@@ -580,10 +614,15 @@ pub unsafe extern "system" fn DllGetClassObject(
     unsafe {
         *object = std::ptr::null_mut();
     }
-    if clsid.is_null() || unsafe { *clsid } != CLSID_ROOT {
+    if clsid.is_null() {
         return CLASS_E_CLASSNOTAVAILABLE;
     }
-    let factory: IClassFactory = Factory.into();
+    let mode = match unsafe { *clsid } {
+        value if value == CLSID_CONVERT => MenuMode::Convert,
+        value if value == CLSID_UPLOAD => MenuMode::Upload,
+        _ => return CLASS_E_CLASSNOTAVAILABLE,
+    };
+    let factory: IClassFactory = Factory { mode }.into();
     unsafe { factory.query(riid, object) }
 }
 
@@ -615,9 +654,16 @@ fn enabled_actions() -> Vec<ActionSpec> {
         .collect()
 }
 
-fn flat_actions() -> Vec<ActionSpec> {
+fn enabled_actions_for(mode: MenuMode) -> Vec<ActionSpec> {
+    enabled_actions()
+        .into_iter()
+        .filter(|action| mode.matches_category(&action.category))
+        .collect()
+}
+
+fn flat_actions(mode: MenuMode) -> Vec<ActionSpec> {
     let mut out = Vec::new();
-    for (index, category) in enabled_categories().into_iter().enumerate() {
+    for (index, category) in enabled_categories(mode).into_iter().enumerate() {
         if index > 0 {
             out.push(ActionSpec {
                 key: format!("__separator/{index}"),
@@ -634,9 +680,9 @@ fn flat_actions() -> Vec<ActionSpec> {
     }
     out
 }
-fn enabled_categories() -> Vec<CategorySpec> {
+fn enabled_categories(mode: MenuMode) -> Vec<CategorySpec> {
     let mut categories: Vec<CategorySpec> = Vec::new();
-    for action in enabled_actions() {
+    for action in enabled_actions_for(mode) {
         let category = action.category.clone();
         if let Some(existing) = categories
             .iter_mut()
@@ -795,7 +841,7 @@ mod tests {
 
         unsafe {
             let mut factory_raw = std::ptr::null_mut();
-            let hr = DllGetClassObject(&CLSID_ROOT, &IClassFactory::IID, &mut factory_raw);
+            let hr = DllGetClassObject(&CLSID_CONVERT, &IClassFactory::IID, &mut factory_raw);
             assert!(hr.is_ok(), "DllGetClassObject failed: {hr:?}");
             let factory = IClassFactory::from_raw(factory_raw);
 
@@ -830,6 +876,19 @@ mod tests {
     }
 
     #[test]
+    fn upload_root_title() {
+        let command: IExplorerCommand = RootCommand::new(MenuMode::Upload).into();
+        let title = unsafe {
+            command
+                .GetTitle(None::<&IShellItemArray>)
+                .expect("GetTitle failed")
+                .to_string()
+                .expect("title is not valid UTF-16")
+        };
+        assert_eq!(title, "アップロード");
+    }
+
+    #[test]
     fn root_title_and_state_by_type() {
         use windows::core::HSTRING;
         use windows::Win32::System::Com::IBindCtx;
@@ -859,7 +918,7 @@ mod tests {
                 None,
                 windows::Win32::System::Com::COINIT_APARTMENTTHREADED,
             );
-            let command: IExplorerCommand = RootCommand::new().into();
+            let command: IExplorerCommand = RootCommand::new(MenuMode::Convert).into();
             let title = |path: &Path| {
                 command
                     .GetTitle(Some(&array(path)))

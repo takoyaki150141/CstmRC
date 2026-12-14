@@ -6,7 +6,6 @@ mod engine;
 mod gui;
 mod mcp;
 mod mesh;
-mod ui_style;
 
 use std::os::windows::process::CommandExt;
 use std::path::PathBuf;
