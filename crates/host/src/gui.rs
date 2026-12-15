@@ -1,9 +1,10 @@
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use extension_change_core::config::Config;
 use extension_change_core::paths;
@@ -12,6 +13,9 @@ use slint::{Model, ModelRc, SharedString, Timer, TimerMode, VecModel};
 
 use crate::clipboard;
 use crate::engine::{self, Emit, JobEvent};
+use crate::updates;
+
+const UPDATE_INTERVAL: Duration = Duration::from_secs(6 * 60 * 60);
 
 slint::include_modules!();
 
@@ -35,9 +39,11 @@ struct AppState {
     config: RefCell<Config>,
     job_rx: RefCell<Option<Receiver<Msg>>>,
     job_active: RefCell<bool>,
-    pulse: std::cell::Cell<f32>,
+    pulse: Cell<f32>,
     urls: RefCell<Vec<String>>,
     initial_action: RefCell<Option<String>>,
+    updating: Arc<AtomicBool>,
+    last_update_check: Rc<Cell<Option<Instant>>>,
 }
 
 struct App {
@@ -186,6 +192,9 @@ impl App {
         main.set_version(env!("CARGO_PKG_VERSION").into());
         main.set_progress(0.0);
         main.set_status("待機中".into());
+        main.set_update_available(false);
+        main.set_update_version("".into());
+        settings.set_update_check(config.update_check);
         main.set_output_dir(
             output
                 .as_ref()
@@ -224,9 +233,11 @@ impl App {
             config: RefCell::new(config),
             job_rx: RefCell::new(None),
             job_active: RefCell::new(false),
-            pulse: std::cell::Cell::new(0.0),
+            pulse: Cell::new(0.0),
             urls: RefCell::new(Vec::new()),
             initial_action: RefCell::new(initial_action),
+            updating: Arc::new(AtomicBool::new(false)),
+            last_update_check: Rc::new(Cell::new(None)),
         });
 
         {
@@ -251,6 +262,34 @@ impl App {
             main.on_open_settings(move || {
                 if let Some(window) = settings_weak.upgrade() {
                     let _ = window.show();
+                }
+            });
+        }
+        {
+            let state = state.clone();
+            let weak = main.as_weak();
+            main.on_install_update(move || {
+                let source = state.config.borrow().update_source();
+                if let Some(ui) = weak.upgrade() {
+                    match updates::install(&source) {
+                        Ok(()) => {
+                            ui.set_status("更新を開始しました".into());
+                            log_line(&state, "App Installer で更新を開始しました");
+                        }
+                        Err(error) => {
+                            let _ = updates::open_release_page();
+                            log_line(&state, &format!("更新を開始できません: {error}"));
+                            ui.set_status("更新ページを開きました".into());
+                        }
+                    }
+                }
+            });
+        }
+        {
+            let weak = main.as_weak();
+            main.on_dismiss_update(move || {
+                if let Some(ui) = weak.upgrade() {
+                    ui.set_update_available(false);
                 }
             });
         }
@@ -297,6 +336,9 @@ impl App {
                         ui.set_pulse(next);
                     }
                     drain_job(&state, &ui);
+                    if update_due(&state) {
+                        check_updates(&state, &ui);
+                    }
                 }
             });
         }
@@ -312,6 +354,40 @@ impl App {
         update_run_button(&app.state, &app.main);
         Ok(app)
     }
+}
+
+fn update_due(state: &AppState) -> bool {
+    if state.updating.load(Ordering::Relaxed) || !state.config.borrow().update_check {
+        return false;
+    }
+    match state.last_update_check.get() {
+        Some(at) => at.elapsed() >= UPDATE_INTERVAL,
+        None => true,
+    }
+}
+
+fn check_updates(state: &AppState, ui: &MainWindow) {
+    if state.updating.swap(true, Ordering::Relaxed) {
+        return;
+    }
+    let source = state.config.borrow().update_source();
+    state.last_update_check.set(Some(Instant::now()));
+
+    let updating = state.updating.clone();
+    let weak = ui.as_weak();
+    std::thread::spawn(move || {
+        let result = updates::check(&source);
+        if std::env::var_os("EXTENSION_CHANGE_DEBUG_UPDATE").is_some() {
+            eprintln!("update check {source}: {result:?}");
+        }
+        let _ = slint::invoke_from_event_loop(move || {
+            updating.store(false, Ordering::Relaxed);
+            if let (Some(ui), Ok(Some(version))) = (weak.upgrade(), result) {
+                ui.set_update_version(version.into());
+                ui.set_update_available(true);
+            }
+        });
+    });
 }
 
 fn build_plugin_rows(plugin_dirs: &[PathBuf], config: &Config) -> (Vec<PluginRow>, Vec<String>) {
@@ -601,6 +677,11 @@ fn save_settings(state: &AppState, settings: &SettingsWindow, ui: &MainWindow) {
                 config.set_enabled(key, row.enabled);
             }
         }
+        let enabled = settings.get_update_check();
+        if enabled && !config.update_check {
+            state.last_update_check.set(None);
+        }
+        config.update_check = enabled;
         let _ = config.save(&state.config_path);
     }
     refresh_actions(state, ui);

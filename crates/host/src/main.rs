@@ -6,6 +6,7 @@ mod engine;
 mod gui;
 mod mcp;
 mod mesh;
+mod updates;
 
 use std::os::windows::process::CommandExt;
 use std::path::PathBuf;

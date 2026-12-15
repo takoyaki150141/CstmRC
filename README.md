@@ -59,6 +59,10 @@ powershell -ExecutionPolicy Bypass -File packaging\install.ps1
 
 Windows 11 では新しい右クリックメニュー、Windows 10 ではクラシック右クリックメニューに登録します。クラシック側はインストール時に現在のユーザーのレジストリへ登録します。\n\n### 自動更新\n\n配布 zip の `install.bat` は App Installer 経由でインストールし、自動更新を有効にします。初回だけ証明書を信頼して App Installer に登録し、以後は起動時とバックグラウンドで GitHub Releases の最新版を確認します。\n\n旧版を MSIX の直接インストールで入れている場合は、新しい `install.bat` で一度入れ直すと自動更新の対象になります。ソースから `install.ps1` で入れた場合は自動更新の対象外です。
 
+アプリは起動時と6時間ごとに新しい版を確認し、あれば上部にバナーを出します。「更新する」を押すと App Installer が開き、そのまま更新できます。「後で」を押すと、その起動中はバナーを閉じます。確認を止めたいときは、設定の「起動時に更新を確認する」を外してください。
+
+設定ファイル `%LOCALAPPDATA%\ExtensionChange\config.json` の `update_check` で有効・無効、`update_url` で確認先を変えられます。既定の確認先は GitHub Releases の `ExtensionChange.appinstaller` です。
+
 ## リリース
 
 配布用の MSIX と zip の作り方、GitHub Releases への載せ方は [docs/releasing.md](docs/releasing.md) にあります。

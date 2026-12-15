@@ -129,10 +129,14 @@ export component MainWindow inherits Window {
     in property <string> status: "待機中";
     in property <bool> busy: false;
     in property <bool> can-run: false;
+    in property <bool> update-available: false;
+    in property <string> update-version: "";
 
     callback run();
     callback browse();
     callback open-settings();
+    callback install-update();
+    callback dismiss-update();
 
     VerticalLayout {
         padding: 0;
@@ -175,6 +179,49 @@ export component MainWindow inherits Window {
         Rectangle {
             height: 1px;
             background: #E4E4E4;
+        }
+
+        if root.update-available : Rectangle {
+            height: 60px;
+            background: #EFF6FF;
+            HorizontalLayout {
+                padding-left: 24px;
+                padding-right: 16px;
+                spacing: 12px;
+                VerticalLayout {
+                    alignment: center;
+                    spacing: 2px;
+                    Text {
+                        text: "新しいバージョン v" + root.update-version + " があります";
+                        font-family: "Yu Gothic UI";
+                        font-size: 13px;
+                        font-weight: 700;
+                        color: #1E3A8A;
+                    }
+                    MutedText {
+                        text: "インストーラーが開き、そのまま更新できます";
+                    }
+                }
+                Rectangle {
+                    horizontal-stretch: 1;
+                }
+                SecondaryButton {
+                    width: 88px;
+                    height: 32px;
+                    label: "後で";
+                    clicked => {
+                        root.dismiss-update();
+                    }
+                }
+                PrimaryButton {
+                    width: 120px;
+                    height: 32px;
+                    label: "更新する";
+                    clicked => {
+                        root.install-update();
+                    }
+                }
+            }
         }
 
         HorizontalLayout {
@@ -374,6 +421,7 @@ export component SettingsWindow inherits Window {
     background: #F7F8FA;
 
     in property <[PluginRow]> plugins;
+    in-out property <bool> update-check: true;
 
     callback toggle(int, bool);
     callback save();
@@ -433,6 +481,11 @@ export component SettingsWindow inherits Window {
                         }
                     }
                 }
+            }
+
+            CheckBox {
+                text: "起動時に更新を確認する";
+                checked <=> root.update-check;
             }
 
             HorizontalLayout {

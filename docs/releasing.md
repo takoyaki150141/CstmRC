@@ -68,6 +68,24 @@ gh release create v0.12.0 `
 
 `ExtensionChange.appinstaller` の中の URL は、`releases/latest/download` を指しています。このファイルを Latest のリリースへ置くと、App Installer 経由で入れた利用者へ自動更新が届きます。
 
+## 更新の知らせ方
+
+アプリは起動時と6時間ごとに、`ExtensionChange.appinstaller` を取得して `MainPackage` の `Version` を現在の版と比べます。新しい版があれば、画面の上部にバナーを出します。
+
+- 「更新する」は `ms-appinstaller:?source=<appinstaller>` を開き、App Installer に更新させます。
+- App Installer は、アプリを `.appinstaller` 経由で入れた場合だけ動きます。`Add-AppxPackage -Path <msix>` で直接入れた場合は、バナーからは更新できません。
+- 確認先は `%LOCALAPPDATA%\ExtensionChange\config.json` の `update_url`、有効・無効は `update_check` で変えられます。既定は GitHub Releases の Latest です。
+- 取得には `curl.exe` を使います。独自の配布先にする場合も、同じ形の appinstaller を置けば動きます。
+
+バナーを試すときは、`update_url` を手元の appinstaller に向け、`Version` を現在より大きくします。
+
+```json
+{
+  "update_check": true,
+  "update_url": "file:///C:/work/fake-update.appinstaller"
+}
+```
+
 ## 5. 公開後の確認
 
 - リリースのアセットが4つそろっていること

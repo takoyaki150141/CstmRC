@@ -3,12 +3,33 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub const DEFAULT_UPDATE_URL: &str = "https://github.com/takoyaki150141/extension_change/releases/latest/download/ExtensionChange.appinstaller";
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Config {
     #[serde(default)]
     pub disabled: BTreeSet<String>,
     #[serde(default)]
     pub output_dir: Option<String>,
+    #[serde(default = "default_true")]
+    pub update_check: bool,
+    #[serde(default)]
+    pub update_url: Option<String>,
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Self {
+            disabled: BTreeSet::new(),
+            output_dir: None,
+            update_check: true,
+            update_url: None,
+        }
+    }
+}
+
+fn default_true() -> bool {
+    true
 }
 
 impl Config {
@@ -39,5 +60,14 @@ impl Config {
         } else {
             self.disabled.insert(key.to_string());
         }
+    }
+
+    pub fn update_source(&self) -> String {
+        self.update_url
+            .as_deref()
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .unwrap_or(DEFAULT_UPDATE_URL)
+            .to_string()
     }
 }
