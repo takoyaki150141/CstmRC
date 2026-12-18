@@ -32,6 +32,8 @@ pub struct Manifest {
     #[serde(default)]
     pub category: Option<String>,
     #[serde(default)]
+    pub menu: Option<String>,
+    #[serde(default)]
     pub runtime: Runtime,
     pub entry: String,
 }
@@ -44,6 +46,80 @@ pub struct Action {
     pub description: Option<String>,
     #[serde(default)]
     pub category: Option<String>,
+    #[serde(default)]
+    pub menu: Option<String>,
+    #[serde(default)]
+    pub extensions: Vec<String>,
+    #[serde(default)]
+    pub options: Vec<OptionSpec>,
+}
+
+/// One option a plugin declares for an action. The host renders it in the main
+/// window and passes the chosen value to the plugin as `options`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct OptionSpec {
+    pub id: String,
+    #[serde(default)]
+    pub label: Option<String>,
+    #[serde(rename = "type", default = "default_option_kind")]
+    pub kind: String,
+    #[serde(default)]
+    pub default: Option<serde_json::Value>,
+    #[serde(default)]
+    pub choices: Vec<String>,
+    #[serde(default)]
+    pub placeholder: Option<String>,
+}
+
+fn default_option_kind() -> String {
+    "text".to_string()
+}
+
+impl OptionSpec {
+    pub fn title(&self) -> String {
+        self.label
+            .as_deref()
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .unwrap_or(&self.id)
+            .to_string()
+    }
+
+    pub fn kind(&self) -> &str {
+        match self.kind.trim().to_ascii_lowercase().as_str() {
+            "bool" | "checkbox" => "bool",
+            "number" | "int" | "float" => "number",
+            "select" | "choice" => "select",
+            "folder" | "dir" | "directory" => "folder",
+            "file" | "path" => "file",
+            _ => "text",
+        }
+    }
+
+    pub fn default_value(&self) -> serde_json::Value {
+        if let Some(value) = &self.default {
+            return value.clone();
+        }
+        match self.kind() {
+            "bool" => serde_json::Value::Bool(false),
+            "number" => serde_json::Value::from(0),
+            "select" => self
+                .choices
+                .first()
+                .map(|choice| serde_json::Value::String(choice.clone()))
+                .unwrap_or(serde_json::Value::Null),
+            _ => serde_json::Value::String(String::new()),
+        }
+    }
+
+    /// Current value as text for the GUI.
+    pub fn text_value(&self, value: &serde_json::Value) -> String {
+        match value {
+            serde_json::Value::String(text) => text.clone(),
+            serde_json::Value::Null => String::new(),
+            other => other.to_string(),
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -82,16 +158,50 @@ impl ActionEntry {
         }
     }
 
+    /// Top-level right-click menu the action belongs to. Plugins can set
+    /// `menu`, otherwise categories starting with "アップロード" go to the
+    /// upload menu and everything else goes to "変換".
+    pub fn menu(&self) -> String {
+        if let Some(menu) = self
+            .action
+            .menu
+            .as_deref()
+            .or(self.plugin.manifest.menu.as_deref())
+        {
+            let menu = menu.trim();
+            if !menu.is_empty() {
+                return menu.to_string();
+            }
+        }
+        if self.category().starts_with("アップロード") {
+            "アップロード".to_string()
+        } else {
+            "変換".to_string()
+        }
+    }
+
+    /// Extensions this action accepts. An action-level `extensions` list
+    /// overrides the plugin-level one.
+    pub fn extensions(&self) -> &[String] {
+        if self.action.extensions.is_empty() {
+            &self.plugin.manifest.extensions
+        } else {
+            &self.action.extensions
+        }
+    }
+
     pub fn matches_extension(&self, ext: &str) -> bool {
-        if self.plugin.manifest.extensions.iter().any(|value| value == "*") {
+        if self.extensions().iter().any(|value| value == "*") {
             return true;
         }
         let ext = ext.trim_start_matches('.').to_ascii_lowercase();
-        self.plugin
-            .manifest
-            .extensions
+        self.extensions()
             .iter()
             .any(|e| e.trim_start_matches('.').eq_ignore_ascii_case(&ext))
+    }
+
+    pub fn options(&self) -> &[OptionSpec] {
+        &self.action.options
     }
 }
 
@@ -111,6 +221,9 @@ impl Plugin {
                 name: self.manifest.name.clone(),
                 description: None,
                 category: None,
+                menu: None,
+                extensions: Vec::new(),
+                options: Vec::new(),
             }]
         } else {
             self.manifest.actions.clone()
@@ -166,6 +279,25 @@ pub fn load_plugin(dir: &Path) -> Result<Plugin, String> {
         .actions
         .into_iter()
         .filter(|a| !a.id.trim().is_empty())
+        .map(|mut action| {
+            action.extensions = action
+                .extensions
+                .into_iter()
+                .map(|e| e.trim_start_matches('.').to_ascii_lowercase())
+                .filter(|e| !e.is_empty())
+                .collect();
+            action.options = action
+                .options
+                .into_iter()
+                .filter(|option| !option.id.trim().is_empty())
+                .map(|mut option| {
+                    option.id = option.id.trim().to_string();
+                    option.kind = option.kind().to_string();
+                    option
+                })
+                .collect();
+            action
+        })
         .collect();
 
     Ok(Plugin {

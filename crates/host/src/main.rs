@@ -94,7 +94,12 @@ fn run() -> anyhow::Result<()> {
             }
             engine::JobEvent::Url(url) => println!("url: {url}"),
         });
-        engine::run_job(&action, &args.files, output, emit)?;
+        let options = config
+            .options
+            .get(key)
+            .cloned()
+            .unwrap_or_else(|| serde_json::json!({}));
+        engine::run_job(&action, &args.files, output, options, emit)?;
         return Ok(());
     }
 

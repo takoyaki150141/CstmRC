@@ -63,8 +63,8 @@ impl MenuMode {
         }
     }
 
-    fn matches_category(self, category: &str) -> bool {
-        let upload = category.starts_with("アップロード");
+    fn matches_menu(self, menu: &str) -> bool {
+        let upload = menu.starts_with("アップロード");
         match self {
             MenuMode::Convert => !upload,
             MenuMode::Upload => upload,
@@ -78,6 +78,7 @@ struct ActionSpec {
     title: String,
     extensions: Vec<String>,
     category: String,
+    menu: String,
 }
 
 #[derive(Clone)]
@@ -648,8 +649,9 @@ fn enabled_actions() -> Vec<ActionSpec> {
         .map(|action| ActionSpec {
             key: action.key(),
             title: action.action.name.clone(),
-            extensions: action.plugin.manifest.extensions.clone(),
+            extensions: action.extensions().to_vec(),
             category: action.category(),
+            menu: action.menu(),
         })
         .collect()
 }
@@ -657,7 +659,7 @@ fn enabled_actions() -> Vec<ActionSpec> {
 fn enabled_actions_for(mode: MenuMode) -> Vec<ActionSpec> {
     enabled_actions()
         .into_iter()
-        .filter(|action| mode.matches_category(&action.category))
+        .filter(|action| mode.matches_menu(&action.menu))
         .collect()
 }
 
@@ -670,6 +672,7 @@ fn flat_actions(mode: MenuMode) -> Vec<ActionSpec> {
                 title: String::new(),
                 extensions: vec!["*".to_string()],
                 category: category.title.clone(),
+                menu: String::new(),
             });
         }
         let label = category.title.trim_end_matches("に変換").to_string();
@@ -714,7 +717,7 @@ fn category_rank(title: &str) -> i32 {
         "3Dに変換" => 60,
         "文書に変換" => 70,
         "その他" => 100,
-        _ => 100,
+        _ => 80,
     }
 }
 

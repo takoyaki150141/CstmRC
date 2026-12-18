@@ -34,13 +34,16 @@ MCP クライアントの設定例:
 
 ```json
 {
-  "action": "image-convert/jpg",
+  "action": "my-resize/resize",
   "files": ["C:\\work\\sample.png"],
-  "output_dir": "C:\\work\\out"
+  "output_dir": "C:\\work\\out",
+  "options": { "width": 1280, "keep": true }
 }
 ```
 
 `output_dir` を省略するか空にすると、入力ファイルと同じフォルダへ出力します。
+
+`options` には、`list_actions` が返す `options` の `id` をキーにして値を渡します。省略した項目は既定値になります。`list_actions` は各操作の `menu`、`extensions`、`options` も返します。
 
 `create_plugin` は `%LOCALAPPDATA%\ExtensionChange\plugins\<id>\` に雛形を作ります。`runtime` は `js`、`csharp`、`rust`。`handler` は JS のときに `image`、`video`、`audio`、`font`、`schematic`、`custom` を選びます。`runtime` が `rust` なら `upload` も選べ、アップロード用の雛形ができます。
 

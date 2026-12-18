@@ -1,7 +1,8 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 pub const DEFAULT_UPDATE_URL: &str = "https://github.com/takoyaki150141/extension_change/releases/latest/download/ExtensionChange.appinstaller";
 
@@ -15,6 +16,9 @@ pub struct Config {
     pub update_check: bool,
     #[serde(default)]
     pub update_url: Option<String>,
+    /// Last used option values per action key (`plugin/action` -> `{id: value}`).
+    #[serde(default)]
+    pub options: BTreeMap<String, Value>,
 }
 
 impl Default for Config {
@@ -24,6 +28,7 @@ impl Default for Config {
             output_dir: None,
             update_check: true,
             update_url: None,
+            options: BTreeMap::new(),
         }
     }
 }

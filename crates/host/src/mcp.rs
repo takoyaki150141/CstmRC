@@ -100,6 +100,10 @@ fn tools_list() -> Value {
                         "output_dir": {
                             "type": "string",
                             "description": "Optional output directory. If omitted or empty, output goes next to each input file."
+                        },
+                        "options": {
+                            "type": "object",
+                            "description": "Option values for the action, keyed by the option ids listed by list_actions. Omitted options use their defaults."
                         }
                     },
                     "required": ["action", "files"],
@@ -434,7 +438,19 @@ fn list_actions(plugin_dirs: &[PathBuf], config: &Config) -> Value {
                 "action": action.action.id,
                 "name": action.action.name,
                 "category": action.category(),
-                "extensions": action.plugin.manifest.extensions,
+                "menu": action.menu(),
+                "extensions": action.extensions(),
+                "options": action
+                    .options()
+                    .iter()
+                    .map(|option| json!({
+                        "id": option.id,
+                        "label": option.title(),
+                        "type": option.kind(),
+                        "default": option.default_value(),
+                        "choices": option.choices,
+                    }))
+                    .collect::<Vec<_>>(),
                 "runtime": action.plugin.manifest.runtime,
                 "enabled": config.is_enabled(&action.key()),
             })
@@ -470,6 +486,11 @@ fn convert(arguments: &Value, plugin_dirs: &[PathBuf], config: &Config) -> Value
         .and_then(Value::as_str)
         .filter(|value| !value.trim().is_empty())
         .map(PathBuf::from);
+    let options = arguments
+        .get("options")
+        .filter(|value| value.is_object())
+        .cloned()
+        .unwrap_or_else(|| json!({}));
 
     let Some(action) = plugin::find_action_many(plugin_dirs, action_key) else {
         return tool_error(&format!("unknown action: {action_key}"));
@@ -495,7 +516,7 @@ fn convert(arguments: &Value, plugin_dirs: &[PathBuf], config: &Config) -> Value
         })
     };
 
-    if let Err(error) = engine::run_job(&action, &files, output_dir, emit) {
+    if let Err(error) = engine::run_job(&action, &files, output_dir, options, emit) {
         return tool_error(&format!("{error:#}"));
     }
 

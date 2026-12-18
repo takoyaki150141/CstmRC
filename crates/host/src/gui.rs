@@ -8,7 +8,8 @@ use std::time::{Duration, Instant};
 
 use extension_change_core::config::Config;
 use extension_change_core::paths;
-use extension_change_core::plugin::{self, ActionEntry};
+use extension_change_core::plugin::{self, ActionEntry, OptionSpec};
+use serde_json::{Map, Value};
 use slint::{Model, ModelRc, SharedString, Timer, TimerMode, VecModel};
 
 use crate::clipboard;
@@ -28,6 +29,11 @@ struct AppState {
     files_model: Rc<VecModel<FileRow>>,
     actions: RefCell<Vec<ActionEntry>>,
     action_labels: Rc<VecModel<SharedString>>,
+    options_model: Rc<VecModel<OptionRow>>,
+    option_specs: RefCell<Vec<OptionSpec>>,
+    option_values: RefCell<Vec<Value>>,
+    options_dirty: Cell<bool>,
+    current_action_key: RefCell<Option<String>>,
     formats: Rc<VecModel<SharedString>>,
     format_actions: RefCell<Vec<Option<ActionEntry>>>,
     logs: Rc<VecModel<SharedString>>,
@@ -94,7 +100,12 @@ pub fn run_progress(
         let _ = slint::quit_event_loop();
     });
 
-    let rx = spawn_job(&action, files, output, None);
+    let options = Config::load(&paths::config_path())
+        .options
+        .get(&action.key())
+        .cloned()
+        .unwrap_or_else(|| Value::Object(Map::new()));
+    let rx = spawn_job(&action, files, output, None, options);
     let rx = Rc::new(RefCell::new(Some(rx)));
     let urls: Rc<RefCell<Vec<String>>> = Rc::new(RefCell::new(Vec::new()));
     let timer = Timer::default();
@@ -205,12 +216,14 @@ impl App {
 
         let files_model = Rc::new(VecModel::from(Vec::<FileRow>::new()));
         let action_labels = Rc::new(VecModel::from(Vec::<SharedString>::new()));
+        let options_model = Rc::new(VecModel::from(Vec::<OptionRow>::new()));
         let formats = Rc::new(VecModel::from(Vec::<SharedString>::new()));
         let logs = Rc::new(VecModel::from(Vec::<SharedString>::new()));
         let plugins_model = Rc::new(VecModel::from(Vec::<PluginRow>::new()));
 
         main.set_files(ModelRc::from(files_model.clone()));
         main.set_actions(ModelRc::from(action_labels.clone()));
+        main.set_options(ModelRc::from(options_model.clone()));
         main.set_formats(ModelRc::from(formats.clone()));
         main.set_logs(ModelRc::from(logs.clone()));
         settings.set_plugins(ModelRc::from(plugins_model.clone()));
@@ -222,6 +235,11 @@ impl App {
             files_model,
             actions: RefCell::new(Vec::new()),
             action_labels,
+            options_model,
+            option_specs: RefCell::new(Vec::new()),
+            option_values: RefCell::new(Vec::new()),
+            options_dirty: Cell::new(false),
+            current_action_key: RefCell::new(None),
             formats,
             format_actions: RefCell::new(Vec::new()),
             logs,
@@ -295,6 +313,95 @@ impl App {
         }
         {
             let state = state.clone();
+            let weak = main.as_weak();
+            main.on_action_changed(move |index| {
+                if let Some(ui) = weak.upgrade() {
+                    flush_options(&state);
+                    rebuild_options(&state, &ui, index.max(0) as usize);
+                }
+            });
+        }
+        {
+            let state = state.clone();
+            main.on_option_text(move |index, text| {
+                let index = index.max(0) as usize;
+                if let Some(value) = state.option_values.borrow_mut().get_mut(index) {
+                    *value = Value::String(text.to_string());
+                }
+                state.options_dirty.set(true);
+            });
+        }
+        {
+            let state = state.clone();
+            main.on_option_bool(move |index, checked| {
+                let index = index.max(0) as usize;
+                if let Some(value) = state.option_values.borrow_mut().get_mut(index) {
+                    *value = Value::Bool(checked);
+                }
+                if let Some(mut row) = state.options_model.row_data(index) {
+                    row.checked = checked;
+                    state.options_model.set_row_data(index, row);
+                }
+                state.options_dirty.set(true);
+            });
+        }
+        {
+            let state = state.clone();
+            main.on_option_select(move |index, choice| {
+                let index = index.max(0) as usize;
+                let specs = state.option_specs.borrow();
+                let selected = specs
+                    .get(index)
+                    .and_then(|spec| spec.choices.get(choice.max(0) as usize))
+                    .cloned();
+                drop(specs);
+                if let Some(selected) = selected {
+                    if let Some(value) = state.option_values.borrow_mut().get_mut(index) {
+                        *value = Value::String(selected.clone());
+                    }
+                    if let Some(mut row) = state.options_model.row_data(index) {
+                        row.choice = choice.max(0);
+                        row.text = selected.into();
+                        state.options_model.set_row_data(index, row);
+                    }
+                    state.options_dirty.set(true);
+                }
+            });
+        }
+        {
+            let state = state.clone();
+            main.on_option_browse(move |index| {
+                let index = index.max(0) as usize;
+                let kind = state
+                    .option_specs
+                    .borrow()
+                    .get(index)
+                    .map(|spec| spec.kind().to_string());
+                let picked = match kind.as_deref() {
+                    Some("folder") => rfd::FileDialog::new()
+                        .set_title("フォルダを選択")
+                        .pick_folder()
+                        .map(|path| path.to_string_lossy().into_owned()),
+                    Some("file") => rfd::FileDialog::new()
+                        .set_title("ファイルを選択")
+                        .pick_file()
+                        .map(|path| path.to_string_lossy().into_owned()),
+                    _ => None,
+                };
+                if let Some(picked) = picked {
+                    if let Some(value) = state.option_values.borrow_mut().get_mut(index) {
+                        *value = Value::String(picked.clone());
+                    }
+                    if let Some(mut row) = state.options_model.row_data(index) {
+                        row.text = picked.into();
+                        state.options_model.set_row_data(index, row);
+                    }
+                    state.options_dirty.set(true);
+                }
+            });
+        }
+        {
+            let state = state.clone();
             let main_weak = main.as_weak();
             let settings_weak = settings.as_weak();
             settings.on_save(move || {
@@ -336,6 +443,10 @@ impl App {
                         ui.set_pulse(next);
                     }
                     drain_job(&state, &ui);
+                    if state.options_dirty.get() {
+                        state.options_dirty.set(false);
+                        flush_options(&state);
+                    }
                     if update_due(&state) {
                         check_updates(&state, &ui);
                     }
@@ -492,7 +603,115 @@ fn refresh_actions(state: &AppState, ui: &MainWindow) {
     *state.format_actions.borrow_mut() = format_actions;
 
     *state.actions.borrow_mut() = filtered;
+    let index = ui.get_current_action().max(0) as usize;
+    rebuild_options(state, ui, index);
     update_run_button(state, ui);
+}
+
+fn value_to_text(value: &Value) -> String {
+    match value {
+        Value::String(text) => text.clone(),
+        Value::Null => String::new(),
+        other => other.to_string(),
+    }
+}
+
+fn option_row(spec: &OptionSpec, value: &Value) -> OptionRow {
+    let kind = spec.kind();
+    let choices: Vec<SharedString> = spec
+        .choices
+        .iter()
+        .map(|choice| SharedString::from(choice.clone()))
+        .collect();
+    let choice = if kind == "select" {
+        let current = value_to_text(value);
+        spec.choices
+            .iter()
+            .position(|candidate| candidate == &current)
+            .unwrap_or(0) as i32
+    } else {
+        0
+    };
+    OptionRow {
+        label: spec.title().into(),
+        kind: kind.into(),
+        text: value_to_text(value).into(),
+        checked: value.as_bool().unwrap_or(false),
+        choices: ModelRc::new(VecModel::from(choices)),
+        choice,
+        placeholder: spec.placeholder.clone().unwrap_or_default().into(),
+    }
+}
+
+fn rebuild_options(state: &AppState, ui: &MainWindow, action_index: usize) {
+    let (key, specs) = {
+        let actions = state.actions.borrow();
+        match actions.get(action_index) {
+            Some(action) => (Some(action.key()), action.options().to_vec()),
+            None => (None, Vec::new()),
+        }
+    };
+    let stored = key
+        .as_ref()
+        .and_then(|key| state.config.borrow().options.get(key).cloned());
+    let stored = stored.as_ref().and_then(Value::as_object);
+    let mut values = Vec::with_capacity(specs.len());
+    let mut rows = Vec::with_capacity(specs.len());
+    for spec in &specs {
+        let value = stored
+            .and_then(|map| map.get(&spec.id).cloned())
+            .unwrap_or_else(|| spec.default_value());
+        rows.push(option_row(spec, &value));
+        values.push(value);
+    }
+    *state.option_specs.borrow_mut() = specs;
+    *state.option_values.borrow_mut() = values;
+    *state.current_action_key.borrow_mut() = key;
+    state.options_model.set_vec(rows);
+    ui.set_options(ModelRc::from(state.options_model.clone()));
+}
+
+fn collect_options(state: &AppState) -> Value {
+    let specs = state.option_specs.borrow();
+    let values = state.option_values.borrow();
+    let mut map = Map::new();
+    for (spec, value) in specs.iter().zip(values.iter()) {
+        let converted = match spec.kind() {
+            "bool" => Value::Bool(value.as_bool().unwrap_or(false)),
+            "number" => match value {
+                Value::Number(number) => Value::from(number.as_f64().unwrap_or(0.0)),
+                Value::String(text) => {
+                    let text = text.trim();
+                    if let Ok(integer) = text.parse::<i64>() {
+                        Value::from(integer)
+                    } else if let Ok(float) = text.parse::<f64>() {
+                        Value::from(float)
+                    } else {
+                        Value::from(0)
+                    }
+                }
+                _ => Value::from(0),
+            },
+            "select" => value.clone(),
+            _ => Value::String(value_to_text(value)),
+        };
+        map.insert(spec.id.clone(), converted);
+    }
+    Value::Object(map)
+}
+
+fn flush_options(state: &AppState) {
+    state.options_dirty.set(false);
+    let Some(key) = state.current_action_key.borrow().clone() else {
+        return;
+    };
+    let value = collect_options(state);
+    let mut config = state.config.borrow_mut();
+    if config.options.get(&key) == Some(&value) {
+        return;
+    }
+    config.options.insert(key, value);
+    let _ = config.save(&state.config_path);
 }
 
 fn update_run_button(state: &AppState, ui: &MainWindow) {
@@ -550,6 +769,7 @@ fn start_job(state: &AppState, ui: &MainWindow) {
     } else {
         Some(PathBuf::from(out_text.clone()))
     };
+    flush_options(state);
     {
         let mut config = state.config.borrow_mut();
         config.output_dir = if out_text.is_empty() {
@@ -559,6 +779,7 @@ fn start_job(state: &AppState, ui: &MainWindow) {
         };
         let _ = config.save(&state.config_path);
     }
+    let options = collect_options(state);
 
     *state.job_active.borrow_mut() = true;
     state.logs.clear();
@@ -568,7 +789,7 @@ fn start_job(state: &AppState, ui: &MainWindow) {
     update_run_button(state, ui);
     log_line(state, &format!("開始: {}", action.action.name));
 
-    let rx = spawn_job(&action, files, output, target_format);
+    let rx = spawn_job(&action, files, output, target_format, options);
     *state.job_rx.borrow_mut() = Some(rx);
 }
 
@@ -701,6 +922,7 @@ fn spawn_job(
     files: Vec<PathBuf>,
     output: Option<PathBuf>,
     target_format: Option<String>,
+    options: Value,
 ) -> Receiver<Msg> {
     let (tx, rx) = mpsc::channel();
     let emit_tx = tx.clone();
@@ -719,7 +941,7 @@ fn spawn_job(
                 emit,
             )
         } else {
-            engine::run_job(&action, &files, output, emit)
+            engine::run_job(&action, &files, output, options, emit)
         };
         let _ = tx.send(Msg::Done(result.map_err(|error| format!("{error:#}"))));
     });

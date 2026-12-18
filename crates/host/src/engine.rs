@@ -31,10 +31,11 @@ pub fn run_job(
     action: &ActionEntry,
     files: &[PathBuf],
     output_dir: Option<PathBuf>,
+    options: serde_json::Value,
     emit: Emit,
 ) -> anyhow::Result<()> {
     if action.plugin.is_native() {
-        return run_native(action, files, output_dir, emit);
+        return run_native(action, files, output_dir, options, emit);
     }
 
     let entry = action.plugin.entry_path();
@@ -57,6 +58,7 @@ pub fn run_job(
     });
 
     let files_json = serde_json::to_string(&files_payload(files))?;
+    let options_json = serde_json::to_string(&options)?;
 
     let (tx, rx) = std::sync::mpsc::channel::<anyhow::Result<()>>();
     let action_id = action.action.id.clone();
@@ -64,7 +66,14 @@ pub fn run_job(
     std::thread::Builder::new()
         .name("plugin-js".into())
         .spawn(move || {
-            let result = run_js(&source, &files_json, &action_id, convert, emit);
+            let result = run_js(
+                &source,
+                &files_json,
+                &action_id,
+                &options_json,
+                convert,
+                emit,
+            );
             let _ = tx.send(result);
         })
         .context("failed to start plugin thread")?;
@@ -193,6 +202,7 @@ fn run_native(
     action: &ActionEntry,
     files: &[PathBuf],
     output_dir: Option<PathBuf>,
+    options: serde_json::Value,
     emit: Emit,
 ) -> anyhow::Result<()> {
     let entry = action.plugin.entry_path();
@@ -217,6 +227,7 @@ fn run_native(
         "hostDir": host_dir,
         "ffmpeg": ffmpeg_path(),
         "outputDir": output_dir,
+        "options": options,
         "files": files_payload(files),
     });
 
@@ -376,6 +387,7 @@ fn run_js(
     source: &str,
     files_json: &str,
     action_id: &str,
+    options_json: &str,
     convert: Arc<ConvertContext>,
     emit: Emit,
 ) -> anyhow::Result<()> {
@@ -552,6 +564,9 @@ fn run_js(
             .set("__filesJson", files_json)
             .map_err(|e| anyhow!("{e}"))?;
         globals
+            .set("__optionsJson", options_json)
+            .map_err(|e| anyhow!("{e}"))?;
+        globals
             .set(
                 "__outputDir",
                 convert
@@ -610,10 +625,12 @@ fn run_js(
   const exports = module.exports;
 {source}
   const files = JSON.parse(__filesJson);
+  const options = JSON.parse(__optionsJson);
   const ctx = {{
     action: __action,
     outputDir: __outputDir,
     files: files,
+    options: options,
     log: function (m) {{ __log(String(m)); }},
     progress: function (v) {{ __progress(Number(v)); }},
     url: function (u) {{ __url(String(u)); }},

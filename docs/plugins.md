@@ -22,7 +22,42 @@ JS プラグインは `plugin.json` と `index.js`、ネイティブプラグイ
 
 `category` は右クリックメニューの分類名です。プラグイン全体に付けると全アクションに適用され、アクション側の `category` で上書きできます。`"category": "PDFに変換"` のように新しい名前を書けば、コードを変えずに新しい分類を追加できます。既知の分類は「動画に変換」「音声に変換」「画像に変換」「フォントに変換」「構造物に変換」の順に並び、それ以外は名前順になります。`"アップロード"` で始まる分類は、変換とは別のトップレベルメニューに出ます。
 
+`menu` はトップレベルメニューを明示するときの項目です。`"変換"` か `"アップロード"` を書きます。省略すると、分類名が `"アップロード"` で始まるときだけアップロード側に入ります。
+
+`extensions` はプラグイン全体の対応拡張子です。アクション側にも書くと、そのアクションだけ拡張子を変えられます。たとえば同じプラグインで、PNG 向けの操作と SVG 向けの操作を分けられます。
+
 `runtime` を省略すると `js` になります。値は `js`、`native`、`csharp`、`rust` のいずれかです。`csharp` と `rust` はどちらもネイティブプラグインとして扱い、プラグインの exe をホストが起動します。
+
+## オプション
+
+アクションは `options` で入力欄を宣言できます。ホスト画面の「オプション」に並び、実行時にプラグインへ渡されます。
+
+```json
+{
+  "id": "resize",
+  "name": "Resize",
+  "extensions": ["png"],
+  "actions": [
+    {
+      "id": "resize",
+      "name": "リサイズ",
+      "options": [
+        { "id": "width", "label": "幅", "type": "number", "default": 1280 },
+        { "id": "keep", "label": "縦横比を保つ", "type": "bool", "default": true },
+        { "id": "mode", "label": "方式", "type": "select", "choices": ["fit", "crop"], "default": "fit" },
+        { "id": "folder", "label": "保存先", "type": "folder" },
+        { "id": "note", "label": "メモ", "type": "text", "placeholder": "空欄でも可" }
+      ]
+    }
+  ],
+  "runtime": "rust",
+  "entry": "plugin.exe"
+}
+```
+
+`type` は `text`、`number`、`bool`、`select`、`folder`、`file` です。省略すると `text` になります。`select` は `choices` の一覧から選びます。`folder` と `file` は「参照」ボタンで選びます。
+
+入力値は操作ごとに `%LOCALAPPDATA%\ExtensionChange\config.json` の `options.<プラグインid>/<アクションid>` に保存され、次回その操作を開いたときに復元されます。
 
 ## JS プラグイン
 
@@ -46,6 +81,7 @@ module.exports = function (ctx) {
 | `action` | 選ばれた操作の id |
 | `files` | 対象ファイルの一覧。`name`、`path`、`ext`、`size` を持つ |
 | `outputDir` | 出力先。未指定なら空文字 |
+| `options` | 操作に宣言したオプションの値。キーはオプションの `id` |
 | `log(message)` | ログへ1行追加する |
 | `progress(value)` | 進捗を 0 から 1 で指定する |
 | `url(text)` | URL を結果として返す。ホストがクリップボードへコピーする |
@@ -135,6 +171,7 @@ Copy-Item plugin.json $dst
   "hostDir": "C:\\Program Files\\WindowsApps\\...",
   "ffmpeg": "C:\\...\\ffmpeg.exe",
   "outputDir": null,
+  "options": { "width": 1280, "keep": true },
   "files": [
     { "name": "a.txt", "path": "C:\\...\\a.txt", "ext": "txt", "size": 12 }
   ]
