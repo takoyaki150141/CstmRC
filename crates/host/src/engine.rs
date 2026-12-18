@@ -9,7 +9,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use anyhow::{anyhow, bail, Context as _};
-use extension_change_core::plugin::ActionEntry;
+use cstmrc_core::plugin::ActionEntry;
 use image::ImageFormat;
 use rquickjs::{Context, Exception, Function, Runtime};
 use wait_timeout::ChildExt;
@@ -915,7 +915,7 @@ impl ConvertContext {
         let target = PathBuf::from(self.target_name_for(&input.to_string_lossy(), target_format)?);
         let ffmpeg = ffmpeg_path().ok_or_else(|| {
             anyhow!(
-                "ffmpeg.exe が見つかりません。FFmpeg を PATH に置くか、ExtensionChange.exe と同じフォルダに置いてください。"
+                "ffmpeg.exe が見つかりません。FFmpeg を PATH に置くか、CstmRC.exe と同じフォルダに置いてください。"
             )
         })?;
 
@@ -1394,7 +1394,7 @@ impl ConvertContext {
 }
 
 fn schem_convert_path() -> Option<PathBuf> {
-    if let Some(path) = std::env::var_os("EXTENSION_CHANGE_SCHEM_CONVERT") {
+    if let Some(path) = std::env::var_os("CSTMRC_SCHEM_CONVERT") {
         let path = PathBuf::from(path);
         if path.is_file() {
             return Some(path);
@@ -1410,7 +1410,7 @@ fn schem_convert_path() -> Option<PathBuf> {
     }
     if let Some(local) = std::env::var_os("LOCALAPPDATA") {
         let candidate = PathBuf::from(local)
-            .join("ExtensionChange")
+            .join("CstmRC")
             .join("tools")
             .join("schem-convert.exe");
         if candidate.is_file() {
@@ -1436,7 +1436,7 @@ fn schem_convert_path() -> Option<PathBuf> {
 }
 
 fn ffmpeg_path() -> Option<PathBuf> {
-    if let Some(path) = std::env::var_os("EXTENSION_CHANGE_FFMPEG") {
+    if let Some(path) = std::env::var_os("CSTMRC_FFMPEG") {
         let path = PathBuf::from(path);
         if path.is_file() {
             return Some(path);
@@ -1454,7 +1454,7 @@ fn ffmpeg_path() -> Option<PathBuf> {
 
     if let Some(local) = std::env::var_os("LOCALAPPDATA") {
         let candidate = PathBuf::from(local)
-            .join("ExtensionChange")
+            .join("CstmRC")
             .join("ffmpeg")
             .join("ffmpeg.exe");
         if candidate.is_file() {

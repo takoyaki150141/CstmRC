@@ -436,7 +436,7 @@ fn load_off(path: &Path) -> Result<Mesh> {
 fn write_obj(mesh: &Mesh, path: &Path) -> Result<()> {
     let file = fs::File::create(path)?;
     let mut out = BufWriter::new(file);
-    writeln!(out, "# Extension Change")?;
+    writeln!(out, "# CstmRC")?;
     for [x, y, z] in &mesh.vertices {
         writeln!(out, "v {x} {y} {z}")?;
     }

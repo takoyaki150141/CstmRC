@@ -5,10 +5,10 @@
 $ErrorActionPreference = "Stop"
 
 $Root = Split-Path $PSScriptRoot -Parent
-$DataDir = Join-Path $env:LOCALAPPDATA "ExtensionChange"
+$DataDir = Join-Path $env:LOCALAPPDATA "CstmRC"
 $Dist = Join-Path $Root "dist"
 $Release = Join-Path $Dist "release"
-$Msix = Join-Path $DataDir "ExtensionChange.msix"
+$Msix = Join-Path $DataDir "CstmRC.msix"
 $Cer = Join-Path $DataDir "dev.cer"
 
 if ($Build) {
@@ -27,34 +27,35 @@ if (Test-Path -LiteralPath $Release) {
 }
 New-Item -ItemType Directory -Force -Path $Release | Out-Null
 
-Copy-Item -LiteralPath $Msix -Destination (Join-Path $Release "ExtensionChange.msix") -Force
-Copy-Item -LiteralPath $Cer -Destination (Join-Path $Release "ExtensionChange.cer") -Force
+Copy-Item -LiteralPath $Msix -Destination (Join-Path $Release "CstmRC.msix") -Force
+Copy-Item -LiteralPath $Cer -Destination (Join-Path $Release "CstmRC.cer") -Force
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot "install_prebuilt.ps1") -Destination $Release -Force
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot "install_prebuilt.bat") -Destination (Join-Path $Release "install.bat") -Force
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot "register_classic.ps1") -Destination $Release -Force
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot "install_online.ps1") -Destination $Release -Force
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot "migrate_data.ps1") -Destination $Release -Force
 
 $manifest = [xml](Get-Content (Join-Path $PSScriptRoot "AppxManifest.xml") -Raw)
 $version = (($manifest.Package.Identity.Version -split '\.')[0..2] -join '.')
 $versionFull = $manifest.Package.Identity.Version
 $publisher = $manifest.Package.Identity.Publisher
-$base = "https://github.com/takoyaki150141/extension_change/releases/latest/download"
+$base = "https://github.com/takoyaki150141/CstmRC/releases/latest/download"
 $appinstaller = @"
 <?xml version="1.0" encoding="utf-8"?>
-<AppInstaller Uri="$base/ExtensionChange.appinstaller" Version="$versionFull" xmlns="http://schemas.microsoft.com/appx/appinstaller/2018">
-  <MainPackage Name="ExtensionChange" Version="$versionFull" Publisher="$publisher" ProcessorArchitecture="x64" Uri="$base/ExtensionChange.msix" />
+<AppInstaller Uri="$base/CstmRC.appinstaller" Version="$versionFull" xmlns="http://schemas.microsoft.com/appx/appinstaller/2018">
+  <MainPackage Name="CstmRC" Version="$versionFull" Publisher="$publisher" ProcessorArchitecture="x64" Uri="$base/CstmRC.msix" />
   <UpdateSettings>
     <OnLaunch HoursBetweenUpdateChecks="0" ShowPrompt="true" UpdateBlocksActivation="false" />
     <AutomaticBackgroundTask />
   </UpdateSettings>
 </AppInstaller>
 "@
-$appinstallerPath = Join-Path $Release "ExtensionChange.appinstaller"
+$appinstallerPath = Join-Path $Release "CstmRC.appinstaller"
 [IO.File]::WriteAllText($appinstallerPath, $appinstaller, [Text.UTF8Encoding]::new($false))
 Copy-Item -LiteralPath $appinstallerPath -Destination $Dist -Force
-Copy-Item -LiteralPath (Join-Path $Release "ExtensionChange.msix") -Destination $Dist -Force
-Copy-Item -LiteralPath (Join-Path $Release "ExtensionChange.cer") -Destination $Dist -Force
-$zip = Join-Path $Dist "ExtensionChange-$version.zip"
+Copy-Item -LiteralPath (Join-Path $Release "CstmRC.msix") -Destination $Dist -Force
+Copy-Item -LiteralPath (Join-Path $Release "CstmRC.cer") -Destination $Dist -Force
+$zip = Join-Path $Dist "CstmRC-$version.zip"
 Remove-Item -LiteralPath $zip -Force -ErrorAction SilentlyContinue
 Compress-Archive -Path (Join-Path $Release "*") -DestinationPath $zip -Force
 

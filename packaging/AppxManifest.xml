@@ -8,14 +8,14 @@
   IgnorableNamespaces="uap com desktop4 rescap">
 
   <Identity
-    Name="ExtensionChange"
-    Publisher="CN=ExtensionChange"
-    Version="0.13.2.0"
+    Name="CstmRC"
+    Publisher="CN=CstmRC"
+    Version="0.14.0.0"
     ProcessorArchitecture="x64" />
 
   <Properties>
-    <DisplayName>Extension Change</DisplayName>
-    <PublisherDisplayName>ExtensionChange</PublisherDisplayName>
+    <DisplayName>CstmRC</DisplayName>
+    <PublisherDisplayName>CstmRC</PublisherDisplayName>
     <Logo>Images\150x150.png</Logo>
   </Properties>
 
@@ -28,9 +28,9 @@
   </Resources>
 
   <Applications>
-    <Application Id="ExtensionChange" Executable="ExtensionChange.exe" EntryPoint="Windows.FullTrustApplication">
+    <Application Id="CstmRC" Executable="CstmRC.exe" EntryPoint="Windows.FullTrustApplication">
       <uap:VisualElements
-        DisplayName="Extension Change"
+        DisplayName="CstmRC"
         Description="ファイル形式を変換する右クリックメニュー"
         BackgroundColor="transparent"
         Square44x44Logo="Images\44x44.png"
@@ -38,17 +38,17 @@
       <Extensions>
         <com:Extension Category="windows.comServer">
           <com:ComServer>
-            <com:SurrogateServer DisplayName="ExtensionChange">
-              <com:Class Id="1f3d8c2a-9e4b-4b7a-8c2d-6e5f4a3b2c10" Path="shell_ext.dll" ThreadingModel="STA" />
-              <com:Class Id="7b1e4a2c-3d5f-4a6b-9c8d-1e2f3a4b5c6d" Path="shell_ext.dll" ThreadingModel="STA" />
+            <com:SurrogateServer DisplayName="CstmRC">
+              <com:Class Id="34765871-0a0b-436e-aac1-203015cd002c" Path="shell_ext.dll" ThreadingModel="STA" />
+              <com:Class Id="aeb6f269-2728-4547-8edd-385be3445309" Path="shell_ext.dll" ThreadingModel="STA" />
             </com:SurrogateServer>
           </com:ComServer>
         </com:Extension>
         <desktop4:Extension Category="windows.fileExplorerContextMenus">
           <desktop4:FileExplorerContextMenus>
             <desktop4:ItemType Type="*">
-              <desktop4:Verb Id="ExtensionChange" Clsid="1f3d8c2a-9e4b-4b7a-8c2d-6e5f4a3b2c10" />
-              <desktop4:Verb Id="ExtensionChangeUpload" Clsid="7b1e4a2c-3d5f-4a6b-9c8d-1e2f3a4b5c6d" />
+              <desktop4:Verb Id="CstmRC" Clsid="34765871-0a0b-436e-aac1-203015cd002c" />
+              <desktop4:Verb Id="CstmRCUpload" Clsid="aeb6f269-2728-4547-8edd-385be3445309" />
             </desktop4:ItemType>
           </desktop4:FileExplorerContextMenus>
         </desktop4:Extension>

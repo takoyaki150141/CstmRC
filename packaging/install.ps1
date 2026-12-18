@@ -25,19 +25,19 @@ if (-not (Test-Admin)) {
 
 $Root = Split-Path $PSScriptRoot -Parent
 $Release = Join-Path $Root "target\release"
-$DataDir = Join-Path $env:LOCALAPPDATA "ExtensionChange"
+$DataDir = Join-Path $env:LOCALAPPDATA "CstmRC"
 $PluginDir = Join-Path $DataDir "plugins"
 $Stage = Join-Path $DataDir "package"
 $Pfx = Join-Path $DataDir "dev.pfx"
 $Cer = Join-Path $DataDir "dev.cer"
-$Msix = Join-Path $DataDir "ExtensionChange.msix"
+$Msix = Join-Path $DataDir "CstmRC.msix"
 
-Write-Host "Extension Change をインストールします。"
+Write-Host "CstmRC をインストールします。"
 
 if (-not $SkipBuild) {
     Push-Location $Root
     try {
-        & cargo build --release -p extension_change_host -p extension_change_shell
+        & cargo build --release -p cstmrc_host -p cstmrc_shell
         if ($LASTEXITCODE -ne 0) {
             throw "cargo build に失敗しました。"
         }
@@ -46,8 +46,8 @@ if (-not $SkipBuild) {
     }
 }
 
-$exe = Join-Path $Release "ExtensionChange.exe"
-$dll = Join-Path $Release "extension_change_shell.dll"
+$exe = Join-Path $Release "CstmRC.exe"
+$dll = Join-Path $Release "cstmrc_shell.dll"
 if (-not (Test-Path -LiteralPath $exe)) { throw "ビルド成果物が見つかりません: $exe" }
 if (-not (Test-Path -LiteralPath $dll)) { throw "ビルド成果物が見つかりません: $dll" }
 
@@ -69,7 +69,7 @@ if (Test-Path -LiteralPath $Stage) {
 }
 New-Item -ItemType Directory -Force -Path $Stage | Out-Null
 
-Copy-Item -LiteralPath $exe -Destination (Join-Path $Stage "ExtensionChange.exe") -Force
+Copy-Item -LiteralPath $exe -Destination (Join-Path $Stage "CstmRC.exe") -Force
 Copy-Item -LiteralPath $dll -Destination (Join-Path $Stage "shell_ext.dll") -Force
 
 $schem = Join-Path $Root "tools\schem-convert\schem-convert.exe"
@@ -94,7 +94,7 @@ Copy-Item -LiteralPath (Join-Path $PSScriptRoot "Images") -Destination $Stage -R
 Copy-Item -LiteralPath (Join-Path $Root "plugins") -Destination $Stage -Recurse -Force
 
 $ffmpegCandidates = @()
-if ($env:EXTENSION_CHANGE_FFMPEG) { $ffmpegCandidates += $env:EXTENSION_CHANGE_FFMPEG }
+if ($env:CSTMRC_FFMPEG) { $ffmpegCandidates += $env:CSTMRC_FFMPEG }
 $ffmpegCandidates += (Join-Path $Root "vendor\ffmpeg\ffmpeg.exe")
 $ffmpegCandidates += (Join-Path $DataDir "ffmpeg\ffmpeg.exe")
 $ffmpegCommand = Get-Command "ffmpeg.exe" -ErrorAction SilentlyContinue
@@ -125,21 +125,21 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 $cert = Get-ChildItem "Cert:\LocalMachine\My" |
-    Where-Object { $_.Subject -eq "CN=ExtensionChange" } |
+    Where-Object { $_.Subject -eq "CN=CstmRC" } |
     Select-Object -First 1
 if (-not $cert) {
     Write-Host "開発用の署名証明書を作成します。"
     $cert = New-SelfSignedCertificate `
         -Type Custom `
-        -Subject "CN=ExtensionChange" `
+        -Subject "CN=CstmRC" `
         -KeyUsage DigitalSignature `
-        -FriendlyName "Extension Change" `
+        -FriendlyName "CstmRC" `
         -CertStoreLocation "Cert:\LocalMachine\My" `
         -KeyExportPolicy Exportable `
         -TextExtension @("2.5.29.37={text}1.3.6.1.5.5.7.3.3", "2.5.29.19={text}")
 }
 
-$password = "extension-change"
+$password = "cstmrc"
 $secure = ConvertTo-SecureString -String $password -Force -AsPlainText
 Export-PfxCertificate -Cert $cert -FilePath $Pfx -Password $secure | Out-Null
 Export-Certificate -Cert $cert -FilePath $Cer | Out-Null
@@ -160,19 +160,22 @@ if ($BuildOnly) {
 
 Import-Certificate -FilePath $Cer -CertStoreLocation "Cert:\LocalMachine\TrustedPeople" | Out-Null
 
-Get-Process -Name "ExtensionChange" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+Get-Process -Name "CstmRC", "ExtensionChange" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 Start-Sleep -Milliseconds 500
 
-$old = Get-AppxPackage -Name "ExtensionChange" -ErrorAction SilentlyContinue
-if ($old) {
+Get-AppxPackage -Name "CstmRC" -ErrorAction SilentlyContinue | ForEach-Object {
     Write-Host "既存の登録を解除します。"
-    Remove-AppxPackage -Package $old.PackageFullName
+    Remove-AppxPackage -Package $_.PackageFullName
+}
+Get-AppxPackage -Name "ExtensionChange" -ErrorAction SilentlyContinue | ForEach-Object {
+    Write-Host "旧バージョンの登録を解除します。"
+    Remove-AppxPackage -Package $_.PackageFullName
 }
 
 Write-Host "パッケージをインストールします。"
 Add-AppxPackage -Path $Msix -ForceApplicationShutdown
 
-$installed = Get-AppxPackage -Name "ExtensionChange" -ErrorAction SilentlyContinue
+$installed = Get-AppxPackage -Name "CstmRC" -ErrorAction SilentlyContinue
 if ($installed) {
     $shellDll = Join-Path $installed.InstallLocation "shell_ext.dll"
     if (Test-Path -LiteralPath $shellDll) {
@@ -182,6 +185,11 @@ if ($installed) {
             Write-Warning "クラシック右クリックメニューを登録できませんでした: $_"
         }
     }
+}
+
+$migrate = Join-Path $PSScriptRoot "migrate_data.ps1"
+if (Test-Path -LiteralPath $migrate) {
+    & $migrate
 }
 
 Remove-Item -LiteralPath $Stage -Recurse -Force -ErrorAction SilentlyContinue

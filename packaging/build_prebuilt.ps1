@@ -1,9 +1,9 @@
 ﻿$ErrorActionPreference = 'Stop'
 
 $root = Split-Path $PSScriptRoot -Parent
-$out = Join-Path $env:LOCALAPPDATA 'ExtensionChange'
+$out = Join-Path $env:LOCALAPPDATA 'CstmRC'
 $stage = Join-Path $out 'stage'
-$msix = Join-Path $out 'ExtensionChange.msix'
+$msix = Join-Path $out 'CstmRC.msix'
 $cer = Join-Path $out 'dev.cer'
 
 $sdk = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Directory -ErrorAction SilentlyContinue |
@@ -18,20 +18,20 @@ $cargo = (Get-Command cargo.exe -ErrorAction SilentlyContinue).Source
 if (-not $cargo) { $cargo = Join-Path $env:USERPROFILE '.cargo\bin\cargo.exe' }
 if (-not (Test-Path $cargo)) { throw 'cargo.exe not found.' }
 
-& $cargo build --manifest-path (Join-Path $root 'Cargo.toml') --release -p extension_change_host -p extension_change_shell
+& $cargo build --manifest-path (Join-Path $root 'Cargo.toml') --release -p cstmrc_host -p cstmrc_shell
 if ($LASTEXITCODE -ne 0) { throw 'cargo build failed.' }
 
 New-Item -ItemType Directory -Force -Path $out | Out-Null
 if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $stage | Out-Null
 
-Copy-Item (Join-Path $root 'target\release\ExtensionChange.exe') $stage
-Copy-Item (Join-Path $root 'target\release\extension_change_shell.dll') (Join-Path $stage 'shell_ext.dll')
+Copy-Item (Join-Path $root 'target\release\CstmRC.exe') $stage
+Copy-Item (Join-Path $root 'target\release\cstmrc_shell.dll') (Join-Path $stage 'shell_ext.dll')
 Copy-Item (Join-Path $root 'packaging\AppxManifest.xml') $stage
 Copy-Item (Join-Path $root 'packaging\Images') $stage -Recurse
 Copy-Item (Join-Path $root 'plugins') $stage -Recurse
 
-$ffmpeg = $env:EXTENSION_CHANGE_FFMPEG
+$ffmpeg = $env:CSTMRC_FFMPEG
 if (-not $ffmpeg -or -not (Test-Path $ffmpeg)) {
     $found = Get-Command ffmpeg.exe -ErrorAction SilentlyContinue
     if ($found) { $ffmpeg = $found.Source }
@@ -61,13 +61,13 @@ if (Test-Path $msix) { Remove-Item $msix -Force }
 if ($LASTEXITCODE -ne 0) { throw 'makeappx failed.' }
 
 $cert = Get-ChildItem Cert:\CurrentUser\My |
-    Where-Object { $_.Subject -eq 'CN=ExtensionChange' -and $_.HasPrivateKey } |
+    Where-Object { $_.Subject -eq 'CN=CstmRC' -and $_.HasPrivateKey } |
     Sort-Object NotAfter -Descending |
     Select-Object -First 1
 if (-not $cert) {
     $cert = New-SelfSignedCertificate `
         -Type CodeSigningCert `
-        -Subject 'CN=ExtensionChange' `
+        -Subject 'CN=CstmRC' `
         -CertStoreLocation Cert:\CurrentUser\My `
         -KeyExportPolicy Exportable `
         -KeyUsage DigitalSignature `
@@ -75,13 +75,13 @@ if (-not $cert) {
         -NotAfter (Get-Date).AddYears(3)
 }
 
-& $signtool sign /fd SHA256 /sha1 $cert.Thumbprint /d 'Extension Change' $msix
+& $signtool sign /fd SHA256 /sha1 $cert.Thumbprint /d 'CstmRC' $msix
 if ($LASTEXITCODE -ne 0) {
     $password = [guid]::NewGuid().ToString()
     $secure = ConvertTo-SecureString $password -AsPlainText -Force
     $pfx = Join-Path $out 'build.pfx'
     Export-PfxCertificate -Cert $cert -FilePath $pfx -Password $secure | Out-Null
-    & $signtool sign /fd SHA256 /f $pfx /p $password /d 'Extension Change' $msix
+    & $signtool sign /fd SHA256 /f $pfx /p $password /d 'CstmRC' $msix
     $signExit = $LASTEXITCODE
     Remove-Item $pfx -Force
     if ($signExit -ne 0) { throw 'signtool failed.' }

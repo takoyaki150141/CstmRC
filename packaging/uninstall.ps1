@@ -21,33 +21,63 @@ if (-not (Test-Admin)) {
     exit
 }
 
-$DataDir = Join-Path $env:LOCALAPPDATA "ExtensionChange"
+$DataDir = Join-Path $env:LOCALAPPDATA "CstmRC"
+$LegacyDataDir = Join-Path $env:LOCALAPPDATA "ExtensionChange"
 
-Get-Process -Name "ExtensionChange" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+Get-Process -Name "CstmRC", "ExtensionChange" -ErrorAction SilentlyContinue |
+    Stop-Process -Force -ErrorAction SilentlyContinue
 
-$package = Get-AppxPackage -Name "ExtensionChange" -ErrorAction SilentlyContinue
-if ($package) {
-    Remove-AppxPackage -Package $package.PackageFullName
-    Write-Host "パッケージの登録を解除しました。"
+$packages = @()
+foreach ($name in @("CstmRC", "ExtensionChange")) {
+    $packages += @(Get-AppxPackage -Name $name -ErrorAction SilentlyContinue)
+}
+if ($packages.Count -gt 0) {
+    foreach ($package in $packages) {
+        Remove-AppxPackage -Package $package.PackageFullName
+        Write-Host "パッケージの登録を解除しました: $($package.Name)"
+    }
 } else {
     Write-Host "パッケージは登録されていません。"
 }
 
-$clsid = "{1f3d8c2a-9e4b-4b7a-8c2d-6e5f4a3b2c10}"
-& reg.exe delete "HKCU\Software\Classes\*\shellex\ContextMenuHandlers\ExtensionChange" /f 2>$null | Out-Null
-& reg.exe delete "HKCU\Software\Classes\CLSID\$clsid" /f 2>$null | Out-Null
+$registryEntries = @(
+    @{
+        Handler = "HKCU\Software\Classes\*\shellex\ContextMenuHandlers\CstmRC"
+        Clsid = "{34765871-0a0b-436e-aac1-203015cd002c}"
+    },
+    @{
+        Handler = "HKCU\Software\Classes\*\shellex\ContextMenuHandlers\CstmRCUpload"
+        Clsid = "{aeb6f269-2728-4547-8edd-385be3445309}"
+    },
+    @{
+        Handler = "HKCU\Software\Classes\*\shellex\ContextMenuHandlers\ExtensionChange"
+        Clsid = "{1f3d8c2a-9e4b-4b7a-8c2d-6e5f4a3b2c10}"
+    },
+    @{
+        Handler = "HKCU\Software\Classes\*\shellex\ContextMenuHandlers\ExtensionChangeUpload"
+        Clsid = "{7b1e4a2c-3d5f-4a6b-9c8d-1e2f3a4b5c6d}"
+    }
+)
+foreach ($entry in $registryEntries) {
+    & reg.exe delete $entry.Handler /f 2>$null | Out-Null
+    & reg.exe delete "HKCU\Software\Classes\CLSID\$($entry.Clsid)" /f 2>$null | Out-Null
+}
 
 if ($Purge) {
-    if (Test-Path -LiteralPath $DataDir) {
-        Remove-Item -LiteralPath $DataDir -Recurse -Force
-        Write-Host "設定とプラグインを削除しました: $DataDir"
+    foreach ($dir in @($DataDir, $LegacyDataDir)) {
+        if (Test-Path -LiteralPath $dir) {
+            Remove-Item -LiteralPath $dir -Recurse -Force
+            Write-Host "設定とプラグインを削除しました: $dir"
+        }
     }
 
-    Get-ChildItem "Cert:\LocalMachine\My" |
-        Where-Object { $_.Subject -eq "CN=ExtensionChange" } |
-        Remove-Item -Force -ErrorAction SilentlyContinue
-    Get-ChildItem "Cert:\LocalMachine\TrustedPeople" |
-        Where-Object { $_.Subject -eq "CN=ExtensionChange" } |
-        Remove-Item -Force -ErrorAction SilentlyContinue
+    foreach ($subject in @("CN=CstmRC", "CN=ExtensionChange")) {
+        Get-ChildItem "Cert:\LocalMachine\My" |
+            Where-Object { $_.Subject -eq $subject } |
+            Remove-Item -Force -ErrorAction SilentlyContinue
+        Get-ChildItem "Cert:\LocalMachine\TrustedPeople" |
+            Where-Object { $_.Subject -eq $subject } |
+            Remove-Item -Force -ErrorAction SilentlyContinue
+    }
     Write-Host "署名証明書を削除しました。"
 }

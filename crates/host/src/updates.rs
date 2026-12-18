@@ -1,7 +1,7 @@
 use std::os::windows::process::CommandExt;
 use std::process::Command;
 
-pub const RELEASES_URL: &str = "https://github.com/takoyaki150141/extension_change/releases/latest";
+pub const RELEASES_URL: &str = "https://github.com/takoyaki150141/CstmRC/releases/latest";
 
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
@@ -12,7 +12,7 @@ pub fn current_version() -> String {
 /// Fetch the appinstaller and return the published version if it is newer than ours.
 pub fn check(source: &str) -> Result<Option<String>, String> {
     let output = Command::new("curl.exe")
-        .args(["-sSL", "--max-time", "15", "-A", "ExtensionChange"])
+        .args(["-sSL", "--max-time", "15", "-A", "CstmRC"])
         .arg(source)
         .creation_flags(CREATE_NO_WINDOW)
         .output()
@@ -117,7 +117,7 @@ mod tests {
 
     #[test]
     fn reads_appinstaller_version() {
-        let xml = r#"<AppInstaller Version="0.13.0.0"><MainPackage Name="ExtensionChange" Version="0.13.0.0" Publisher="CN=ExtensionChange" /></AppInstaller>"#;
-        assert_eq!(version_from_appinstaller(xml).as_deref(), Some("0.13.0.0"));
+        let xml = r#"<AppInstaller Version="0.14.0.0"><MainPackage Name="CstmRC" Version="0.14.0.0" Publisher="CN=CstmRC" /></AppInstaller>"#;
+        assert_eq!(version_from_appinstaller(xml).as_deref(), Some("0.14.0.0"));
     }
 }

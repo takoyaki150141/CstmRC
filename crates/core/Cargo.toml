@@ -1,5 +1,5 @@
 [package]
-name = "extension_change_core"
+name = "cstmrc_core"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

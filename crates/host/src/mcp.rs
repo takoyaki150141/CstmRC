@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use anyhow::{Context as _, Result};
-use extension_change_core::{config::Config, paths, plugin};
+use cstmrc_core::{config::Config, paths, plugin};
 use serde_json::{json, Value};
 
 use crate::engine::{self, JobEvent};
@@ -52,7 +52,7 @@ fn handle_request(request: &Value, plugin_dirs: &[PathBuf], config: &Config) -> 
             "protocolVersion": PROTOCOL_VERSION,
             "capabilities": { "tools": {} },
             "serverInfo": {
-                "name": "extension-change",
+                "name": "cstmrc",
                 "version": env!("CARGO_PKG_VERSION")
             }
         })),
@@ -74,7 +74,7 @@ fn tools_list() -> Value {
         "tools": [
             {
                 "name": "list_actions",
-                "description": "List the conversion actions available in Extension Change, including their plugin, category, extensions, runtime and enabled state.",
+                "description": "List the conversion actions available in CstmRC, including their plugin, category, extensions, runtime and enabled state.",
                 "inputSchema": {
                     "type": "object",
                     "properties": {},
@@ -112,7 +112,7 @@ fn tools_list() -> Value {
             },
             {
                 "name": "create_plugin",
-                "description": "Create a new plugin scaffold in the user plugin folder. The plugin is written immediately; reload plugins in Extension Change to use it.",
+                "description": "Create a new plugin scaffold in the user plugin folder. The plugin is written immediately; reload plugins in CstmRC to use it.",
                 "inputSchema": {
                     "type": "object",
                     "properties": {
@@ -387,7 +387,7 @@ fn create_plugin(arguments: &Value) -> Value {
             "Run cargo build --release, then copy target\\release\\plugin.exe into {}.",
             root.display()
         ),
-        _ => "Reload plugins in Extension Change.".to_string(),
+        _ => "Reload plugins in CstmRC.".to_string(),
     };
     let structured = json!({
         "ok": true,

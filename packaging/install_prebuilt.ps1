@@ -19,27 +19,28 @@ if (-not (Test-Admin)) {
     exit $process.ExitCode
 }
 
-$msix = Join-Path $PSScriptRoot "ExtensionChange.msix"
-$cer = Join-Path $PSScriptRoot "ExtensionChange.cer"
-$appinstaller = Join-Path $PSScriptRoot "ExtensionChange.appinstaller"
+$msix = Join-Path $PSScriptRoot "CstmRC.msix"
+$cer = Join-Path $PSScriptRoot "CstmRC.cer"
+$appinstaller = Join-Path $PSScriptRoot "CstmRC.appinstaller"
 
 if (-not (Test-Path -LiteralPath $msix)) {
-    throw "ExtensionChange.msix が見つかりません: $msix"
+    throw "CstmRC.msix が見つかりません: $msix"
 }
 if (-not (Test-Path -LiteralPath $cer)) {
-    throw "ExtensionChange.cer が見つかりません: $cer"
+    throw "CstmRC.cer が見つかりません: $cer"
 }
 
-Get-Process -Name "ExtensionChange" -ErrorAction SilentlyContinue |
+Get-Process -Name "CstmRC", "ExtensionChange" -ErrorAction SilentlyContinue |
     Stop-Process -Force -ErrorAction SilentlyContinue
 Start-Sleep -Milliseconds 500
 
 Import-Certificate -FilePath $cer -CertStoreLocation "Cert:\LocalMachine\TrustedPeople" |
     Out-Null
 
-$old = Get-AppxPackage -Name "ExtensionChange" -ErrorAction SilentlyContinue
-if ($old) {
-    Remove-AppxPackage -Package $old.PackageFullName
+foreach ($name in @("CstmRC", "ExtensionChange")) {
+    Get-AppxPackage -Name $name -ErrorAction SilentlyContinue | ForEach-Object {
+        Remove-AppxPackage -Package $_.PackageFullName
+    }
 }
 
 if (Test-Path -LiteralPath $appinstaller) {
@@ -53,7 +54,7 @@ if (Test-Path -LiteralPath $appinstaller) {
     Add-AppxPackage -Path $msix -ForceApplicationShutdown
 }
 
-$installed = Get-AppxPackage -Name "ExtensionChange" -ErrorAction SilentlyContinue
+$installed = Get-AppxPackage -Name "CstmRC" -ErrorAction SilentlyContinue
 if ($installed) {
     $shellDll = Join-Path $installed.InstallLocation "shell_ext.dll"
     if (Test-Path -LiteralPath $shellDll) {
@@ -65,11 +66,19 @@ if ($installed) {
     }
 }
 
+# 旧バージョン (ExtensionChange) の設定とプラグインを CstmRC へ引き継ぐ。
+$migrate = Join-Path $PSScriptRoot "migrate_data.ps1"
+if (Test-Path -LiteralPath $migrate) {
+    & $migrate
+} else {
+    Write-Warning "migrate_data.ps1 が見つかりません: $migrate"
+}
+
 # 同梱の user-plugins をユーザー用プラグインフォルダへ入れる。
 # ここに置いたプラグインは MSIX の更新では消えない。
 $userPluginSource = Join-Path $PSScriptRoot "user-plugins"
 if (Test-Path -LiteralPath $userPluginSource) {
-    $userPluginRoot = Join-Path $env:LOCALAPPDATA "ExtensionChange\plugins"
+    $userPluginRoot = Join-Path $env:LOCALAPPDATA "CstmRC\plugins"
     New-Item -ItemType Directory -Force -Path $userPluginRoot | Out-Null
     Get-ChildItem -LiteralPath $userPluginSource -Directory | ForEach-Object {
         $source = $_.FullName

@@ -7,7 +7,7 @@ C# と Rust のネイティブプラグインの雛形です。どちらも入�
 ```powershell
 cd csharp-plugin
 dotnet publish -c Release
-$dst = "$env:LOCALAPPDATA\ExtensionChange\plugins\csharp-copy"
+$dst = "$env:LOCALAPPDATA\CstmRC\plugins\csharp-copy"
 New-Item -ItemType Directory -Force $dst
 Copy-Item bin\Release\net8.0\win-x64\publish\Plugin.exe $dst
 Copy-Item plugin.json $dst
@@ -20,7 +20,7 @@ Copy-Item plugin.json $dst
 ```powershell
 cd rust-plugin
 cargo build --release
-$dst = "$env:LOCALAPPDATA\ExtensionChange\plugins\rust-copy"
+$dst = "$env:LOCALAPPDATA\CstmRC\plugins\rust-copy"
 New-Item -ItemType Directory -Force $dst
 Copy-Item target\release\plugin.exe $dst
 Copy-Item plugin.json $dst

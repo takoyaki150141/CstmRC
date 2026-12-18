@@ -1,4 +1,4 @@
-module extension-change/schem-convert
+module cstmrc/schem-convert
 
 go 1.24
 

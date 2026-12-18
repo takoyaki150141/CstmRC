@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 
-use extension_change_core::{config::Config, paths, plugin};
+use cstmrc_core::{config::Config, paths, plugin};
 use windows::core::{
     implement, IUnknown, Interface, Ref, BOOL, GUID, HRESULT, PCWSTR, PSTR, PWSTR,
 };
@@ -637,10 +637,10 @@ fn refresh_classic_registration() {
         let Some(dir) = module_dir() else {
             return;
         };
-        if !extension_change_core::classic::is_packaged_path(&dir) {
+        if !cstmrc_core::classic::is_packaged_path(&dir) {
             return;
         }
-        let _ = extension_change_core::classic::register_classic_menu(&dir.join("shell_ext.dll"));
+        let _ = cstmrc_core::classic::register_classic_menu(&dir.join("shell_ext.dll"));
     });
 }
 
@@ -763,7 +763,7 @@ fn launch_host(files: &[String], action: Option<&str>) {
     let Some(dir) = module_dir() else {
         return;
     };
-    let host = dir.join("ExtensionChange.exe");
+    let host = dir.join("CstmRC.exe");
     if !host.is_file() {
         return;
     }
@@ -855,7 +855,7 @@ mod tests {
     #[test]
     fn com_root_and_subcommands() {
         std::env::set_var(
-            "EXTENSION_CHANGE_PLUGINS",
+            "CSTMRC_PLUGINS",
             concat!(env!("CARGO_MANIFEST_DIR"), "/../../plugins"),
         );
 
@@ -923,7 +923,7 @@ mod tests {
             SHCreateShellItemArrayFromShellItem(&item).expect("shell item array")
         }
 
-        let dir = std::env::temp_dir().join("extension_change_kind");
+        let dir = std::env::temp_dir().join("cstmrc_kind");
         let _ = std::fs::create_dir_all(&dir);
         let png = dir.join("a.png");
         let mp4 = dir.join("a.mp4");

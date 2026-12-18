@@ -4,7 +4,7 @@
 
 ```powershell
 cargo build --release
-$dst = "$env:LOCALAPPDATA\ExtensionChange\plugins\upload-template"
+$dst = "$env:LOCALAPPDATA\CstmRC\plugins\upload-template"
 New-Item -ItemType Directory -Force $dst
 Copy-Item target\release\plugin.exe $dst
 Copy-Item plugin.json $dst

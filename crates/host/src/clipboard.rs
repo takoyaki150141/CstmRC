@@ -37,6 +37,6 @@ pub fn set_text(text: &str) -> Result<(), String> {
 mod tests {
     #[test]
     fn copies_text() {
-        super::set_text("extension-change-clipboard-test").unwrap();
+        super::set_text("cstmrc-clipboard-test").unwrap();
     }
 }

@@ -1,6 +1,6 @@
 # プラグイン
 
-同梱プラグインはパッケージ内の `plugins` にあり、アプリの更新と一緒に更新されます。追加のプラグインは `%LOCALAPPDATA%\ExtensionChange\plugins\<id>\` に置きます。このフォルダは MSIX の更新では消えないので、自分で入れたプラグインや設定はそのまま残ります。
+同梱プラグインはパッケージ内の `plugins` にあり、アプリの更新と一緒に更新されます。追加のプラグインは `%LOCALAPPDATA%\CstmRC\plugins\<id>\` に置きます。このフォルダは MSIX の更新では消えないので、自分で入れたプラグインや設定はそのまま残ります。
 
 JS プラグインは `plugin.json` と `index.js`、ネイティブプラグインは `plugin.json` と `entry` の exe を置きます。
 
@@ -57,7 +57,7 @@ JS プラグインは `plugin.json` と `index.js`、ネイティブプラグイ
 
 `type` は `text`、`number`、`bool`、`select`、`folder`、`file` です。省略すると `text` になります。`select` は `choices` の一覧から選びます。`folder` と `file` は「参照」ボタンで選びます。
 
-入力値は操作ごとに `%LOCALAPPDATA%\ExtensionChange\config.json` の `options.<プラグインid>/<アクションid>` に保存され、次回その操作を開いたときに復元されます。
+入力値は操作ごとに `%LOCALAPPDATA%\CstmRC\config.json` の `options.<プラグインid>/<アクションid>` に保存され、次回その操作を開いたときに復元されます。
 
 ## JS プラグイン
 
@@ -120,7 +120,7 @@ C# のビルド:
 ```powershell
 cd templates\csharp-plugin
 dotnet publish -c Release
-$dst = "$env:LOCALAPPDATA\ExtensionChange\plugins\my-native"
+$dst = "$env:LOCALAPPDATA\CstmRC\plugins\my-native"
 New-Item -ItemType Directory -Force $dst
 Copy-Item bin\Release\net8.0\win-x64\publish\Plugin.exe $dst
 Copy-Item plugin.json $dst
@@ -133,7 +133,7 @@ Rust のビルド:
 ```powershell
 cd templates\rust-plugin
 cargo build --release
-$dst = "$env:LOCALAPPDATA\ExtensionChange\plugins\my-native"
+$dst = "$env:LOCALAPPDATA\CstmRC\plugins\my-native"
 New-Item -ItemType Directory -Force $dst
 Copy-Item target\release\plugin.exe $dst
 Copy-Item plugin.json $dst

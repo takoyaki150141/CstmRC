@@ -2,15 +2,28 @@ use std::path::Path;
 
 use windows::core::PCWSTR;
 use windows::Win32::Foundation::WIN32_ERROR;
-use windows::Win32::System::Registry::{RegSetKeyValueW, HKEY_CURRENT_USER, REG_SZ};
+use windows::Win32::System::Registry::{
+    RegDeleteTreeW, RegSetKeyValueW, HKEY_CURRENT_USER, REG_SZ,
+};
 
-pub const CONVERT_CLSID: &str = "{1f3d8c2a-9e4b-4b7a-8c2d-6e5f4a3b2c10}";
-pub const UPLOAD_CLSID: &str = "{7b1e4a2c-3d5f-4a6b-9c8d-1e2f3a4b5c6d}";
+pub const CONVERT_CLSID: &str = "{34765871-0a0b-436e-aac1-203015cd002c}";
+pub const UPLOAD_CLSID: &str = "{aeb6f269-2728-4547-8edd-385be3445309}";
 
 pub const CONVERT_HANDLER: &str =
-    r"Software\Classes\*\shellex\ContextMenuHandlers\ExtensionChange";
+    r"Software\Classes\*\shellex\ContextMenuHandlers\CstmRC";
 pub const UPLOAD_HANDLER: &str =
-    r"Software\Classes\*\shellex\ContextMenuHandlers\ExtensionChangeUpload";
+    r"Software\Classes\*\shellex\ContextMenuHandlers\CstmRCUpload";
+
+const LEGACY_ENTRIES: &[(&str, &str)] = &[
+    (
+        r"Software\Classes\*\shellex\ContextMenuHandlers\ExtensionChange",
+        "{1f3d8c2a-9e4b-4b7a-8c2d-6e5f4a3b2c10}",
+    ),
+    (
+        r"Software\Classes\*\shellex\ContextMenuHandlers\ExtensionChangeUpload",
+        "{7b1e4a2c-3d5f-4a6b-9c8d-1e2f3a4b5c6d}",
+    ),
+];
 
 /// True when the path is inside the MSIX package directory (`WindowsApps`).
 pub fn is_packaged_path(path: &Path) -> bool {
@@ -27,10 +40,11 @@ pub fn register_classic_menu(dll: &Path) -> bool {
     if !dll.is_file() {
         return false;
     }
+    cleanup_legacy_menu();
     let dll_text = dll.to_string_lossy();
     let entries = [
-        (CONVERT_HANDLER, CONVERT_CLSID, "Extension Change"),
-        (UPLOAD_HANDLER, UPLOAD_CLSID, "Extension Change Upload"),
+        (CONVERT_HANDLER, CONVERT_CLSID, "CstmRC"),
+        (UPLOAD_HANDLER, UPLOAD_CLSID, "CstmRC Upload"),
     ];
     let mut ok = true;
     for (handler, clsid, name) in entries {
@@ -42,6 +56,22 @@ pub fn register_classic_menu(dll: &Path) -> bool {
         ok &= set_hkcu(&inproc_key, Some("ThreadingModel"), "Apartment");
     }
     ok
+}
+
+/// Remove the context menu entries that older versions (Extension Change)
+/// registered under the previous name.
+pub fn cleanup_legacy_menu() {
+    for (handler, clsid) in LEGACY_ENTRIES {
+        delete_hkcu(handler);
+        delete_hkcu(&format!(r"Software\Classes\CLSID\{clsid}"));
+    }
+}
+
+fn delete_hkcu(subkey: &str) {
+    let subkey: Vec<u16> = subkey.encode_utf16().chain(std::iter::once(0)).collect();
+    unsafe {
+        let _ = RegDeleteTreeW(HKEY_CURRENT_USER, PCWSTR(subkey.as_ptr()));
+    }
 }
 
 fn set_hkcu(subkey: &str, value_name: Option<&str>, value: &str) -> bool {
@@ -75,10 +105,10 @@ mod tests {
     #[test]
     fn packaged_path_detection() {
         assert!(is_packaged_path(Path::new(
-            r"C:\Program Files\WindowsApps\ExtensionChange_0.13.0.0_x64__7hxfma3nw1tqj\ExtensionChange.exe"
+            r"C:\Program Files\WindowsApps\CstmRC_0.14.0.0_x64__7hxfma3nw1tqj\CstmRC.exe"
         )));
         assert!(!is_packaged_path(Path::new(
-            r"C:\Projects\extension_change\target\release\ExtensionChange.exe"
+            r"C:\Projects\extension_change\target\release\CstmRC.exe"
         )));
     }
 }

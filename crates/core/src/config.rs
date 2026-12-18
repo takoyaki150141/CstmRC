@@ -4,7 +4,7 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-pub const DEFAULT_UPDATE_URL: &str = "https://github.com/takoyaki150141/extension_change/releases/latest/download/ExtensionChange.appinstaller";
+pub const DEFAULT_UPDATE_URL: &str = "https://github.com/takoyaki150141/CstmRC/releases/latest/download/CstmRC.appinstaller";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Config {

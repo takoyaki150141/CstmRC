@@ -1,4 +1,4 @@
-# Extension Change
+# CstmRC
 
 Windows 11 / Windows 10 の右クリックメニューからファイルを変換するツールです。画像、動画、音声、フォント、3D メッシュ、Minecraft の構造物、文書に対応しています。変換の手順は JS プラグインで追加できます。C# と Rust のネイティブプラグインにも対応しています。
 
@@ -19,10 +19,12 @@ Windows 11 / Windows 10 の右クリックメニューからファイルを変�
 PowerShell から直接入れる場合:
 
 ```powershell
-irm https://github.com/takoyaki150141/extension_change/releases/latest/download/install_online.ps1 | iex
+irm https://github.com/takoyaki150141/CstmRC/releases/latest/download/install_online.ps1 | iex
 ```
 
 UAC の確認後、証明書の信頼、インストール、右クリックメニューの登録まで自動で行います。App Installer 経由で入れるため、そのまま自動更新の対象になります。
+
+旧版の Extension Change が入っている場合は、旧パッケージを削除し、`%LOCALAPPDATA%\ExtensionChange` の設定とプラグインを `%LOCALAPPDATA%\CstmRC` へ引き継ぎます。
 
 ソースから入れる場合:
 

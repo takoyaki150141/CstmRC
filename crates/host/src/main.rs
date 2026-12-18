@@ -12,7 +12,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use anyhow::{bail, Context as _};
-use extension_change_core::{config::Config, paths, plugin};
+use cstmrc_core::{config::Config, paths, plugin};
 
 struct Args {
     files: Vec<PathBuf>,
@@ -136,13 +136,13 @@ fn ensure_classic_menu() {
     let Ok(exe) = std::env::current_exe() else {
         return;
     };
-    if !extension_change_core::classic::is_packaged_path(&exe) {
+    if !cstmrc_core::classic::is_packaged_path(&exe) {
         return;
     }
     let Some(dir) = exe.parent() else {
         return;
     };
-    extension_change_core::classic::register_classic_menu(&dir.join("shell_ext.dll"));
+    cstmrc_core::classic::register_classic_menu(&dir.join("shell_ext.dll"));
 }
 fn parse_args() -> anyhow::Result<Args> {
     let mut args = Args {

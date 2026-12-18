@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 
-pub const APP_NAME: &str = "ExtensionChange";
-pub const HOST_EXE: &str = "ExtensionChange.exe";
+pub const APP_NAME: &str = "CstmRC";
+pub const HOST_EXE: &str = "CstmRC.exe";
 pub const PLUGIN_DIR: &str = "plugins";
 
 pub fn app_data_dir() -> PathBuf {
@@ -13,7 +13,7 @@ pub fn app_data_dir() -> PathBuf {
 }
 
 pub fn config_path() -> PathBuf {
-    if let Some(path) = std::env::var_os("EXTENSION_CHANGE_CONFIG") {
+    if let Some(path) = std::env::var_os("CSTMRC_CONFIG") {
         return PathBuf::from(path);
     }
     app_data_dir().join("config.json")
@@ -27,7 +27,7 @@ pub fn plugin_dir(base: &Path) -> PathBuf {
 }
 
 pub fn plugin_dirs(base: &Path) -> Vec<PathBuf> {
-    if let Some(path) = std::env::var_os("EXTENSION_CHANGE_PLUGINS") {
+    if let Some(path) = std::env::var_os("CSTMRC_PLUGINS") {
         return vec![PathBuf::from(path)];
     }
 
@@ -64,7 +64,7 @@ fn dev_plugin_dir() -> Option<PathBuf> {
 }
 
 pub fn host_exe(base: &Path) -> PathBuf {
-    if let Some(path) = std::env::var_os("EXTENSION_CHANGE_HOST") {
+    if let Some(path) = std::env::var_os("CSTMRC_HOST") {
         return PathBuf::from(path);
     }
     let beside = base.join(HOST_EXE);

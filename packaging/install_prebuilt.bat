@@ -3,7 +3,7 @@ setlocal
 cd /d "%~dp0"
 
 echo.
-echo Extension Change
+echo CstmRC
 echo Installing...
 echo.
 

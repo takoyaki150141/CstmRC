@@ -6,9 +6,9 @@ use std::sync::mpsc::{self, Receiver};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use extension_change_core::config::Config;
-use extension_change_core::paths;
-use extension_change_core::plugin::{self, ActionEntry, OptionSpec};
+use cstmrc_core::config::Config;
+use cstmrc_core::paths;
+use cstmrc_core::plugin::{self, ActionEntry, OptionSpec};
 use serde_json::{Map, Value};
 use slint::{Model, ModelRc, SharedString, Timer, TimerMode, VecModel};
 
@@ -488,7 +488,7 @@ fn check_updates(state: &AppState, ui: &MainWindow) {
     let weak = ui.as_weak();
     std::thread::spawn(move || {
         let result = updates::check(&source);
-        if std::env::var_os("EXTENSION_CHANGE_DEBUG_UPDATE").is_some() {
+        if std::env::var_os("CSTMRC_DEBUG_UPDATE").is_some() {
             eprintln!("update check {source}: {result:?}");
         }
         let _ = slint::invoke_from_event_loop(move || {
