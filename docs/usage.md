@@ -54,7 +54,7 @@ Rust の雛形は `templates/upload-plugin` にあります。`upload()` を自�
 
 ## 自動更新
 
-配布 zip の `install.bat` は App Installer 経由でインストールし、自動更新を有効にします。初回だけ証明書を信頼して App Installer に登録し、以後は起動時とバックグラウンドで GitHub Releases の最新版を確認します。
+配布 zip の `install.bat` か `install_online.ps1` でインストールすると、App Installer 経由で自動更新を有効にします。初回だけ証明書を信頼して App Installer に登録し、以後は起動時とバックグラウンドで GitHub Releases の最新版を確認します。
 
 旧版を MSIX の直接インストールで入れている場合は、新しい `install.bat` で一度入れ直すと自動更新の対象になります。ソースから `install.ps1` で入れた場合は自動更新の対象外です。
 

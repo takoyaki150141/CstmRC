@@ -16,6 +16,14 @@ Windows 11 / Windows 10 の右クリックメニューからファイルを変�
 
 配布 zip を展開して `install.bat` を実行します。UAC の確認後、証明書の信頼とインストールが行われます。
 
+PowerShell から直接入れる場合:
+
+```powershell
+irm https://github.com/takoyaki150141/extension_change/releases/latest/download/install_online.ps1 | iex
+```
+
+UAC の確認後、証明書の信頼、インストール、右クリックメニューの登録まで自動で行います。App Installer 経由で入れるため、そのまま自動更新の対象になります。
+
 ソースから入れる場合:
 
 ```powershell

@@ -25,7 +25,7 @@ powershell -ExecutionPolicy Bypass -File packaging\make_release.ps1 -Build
 | `dist\ExtensionChange.msix` | アプリ本体 |
 | `dist\ExtensionChange.cer` | 公開証明書（秘密鍵は含まない） |
 | `dist\ExtensionChange.appinstaller` | 自動更新用の設定 |
-| `dist\ExtensionChange-<version>.zip` | 上の3つと `install.bat`、`install_prebuilt.ps1`、`register_classic.ps1` |
+| `dist\ExtensionChange-<version>.zip` | 上の3つと `install.bat`、`install_prebuilt.ps1`、`register_classic.ps1`、`install_online.ps1` |
 
 すでに MSIX と証明書がある場合は `-Build` を付けません。その場合は `build_prebuilt.ps1` が走らないので、速く終わります。
 
@@ -58,10 +58,11 @@ Get-ChildItem Cert:\CurrentUser\My | Where-Object { $_.Subject -eq 'CN=Extension
 
 ```powershell
 gh release create v0.12.0 `
-  dist\ExtensionChange.msix `
-  dist\ExtensionChange.cer `
-  dist\ExtensionChange.appinstaller `
-  dist\ExtensionChange-0.12.0.zip `
+  dist\release\ExtensionChange.msix `
+  dist\release\ExtensionChange.cer `
+  dist\release\ExtensionChange.appinstaller `
+  dist\release\ExtensionChange-0.12.0.zip `
+  dist\release\install_online.ps1 `
   --title "Extension Change 0.12.0" `
   --notes "変更点を書く"
 ```
