@@ -65,6 +65,30 @@ if ($installed) {
     }
 }
 
+# 同梱の user-plugins をユーザー用プラグインフォルダへ入れる。
+# ここに置いたプラグインは MSIX の更新では消えない。
+$userPluginSource = Join-Path $PSScriptRoot "user-plugins"
+if (Test-Path -LiteralPath $userPluginSource) {
+    $userPluginRoot = Join-Path $env:LOCALAPPDATA "ExtensionChange\plugins"
+    New-Item -ItemType Directory -Force -Path $userPluginRoot | Out-Null
+    Get-ChildItem -LiteralPath $userPluginSource -Directory | ForEach-Object {
+        $source = $_.FullName
+        $target = Join-Path $userPluginRoot $_.Name
+        New-Item -ItemType Directory -Force -Path $target | Out-Null
+        Get-ChildItem -LiteralPath $source -File | ForEach-Object {
+            $destination = Join-Path $target $_.Name
+            if (-not ($_.Name -eq "config.json" -and (Test-Path -LiteralPath $destination))) {
+                Copy-Item -LiteralPath $_.FullName -Destination $destination -Force
+            }
+        }
+        $targetConfig = Join-Path $target "config.json"
+        $exampleConfig = Join-Path $source "config.example.json"
+        if (-not (Test-Path -LiteralPath $targetConfig) -and (Test-Path -LiteralPath $exampleConfig)) {
+            Copy-Item -LiteralPath $exampleConfig -Destination $targetConfig -Force
+        }
+    }
+}
+
 Write-Host ""
 Write-Host "インストール完了。"
 Write-Host "エクスプローラーを再起動すると、右クリックメニューが反映されます。"

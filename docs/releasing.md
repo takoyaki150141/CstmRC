@@ -40,7 +40,7 @@ powershell -ExecutionPolicy Bypass -File packaging\make_release.ps1 -Build
 
 FFmpeg と `schem-convert.exe` は、見つかったときだけ入ります。見つからないと警告が出て、動画・音声と Minecraft 構造物の変換は使えません。FFmpeg の場所は `EXTENSION_CHANGE_FFMPEG`、PATH、`C:\bin\ffmpeg.exe` の順で探します。
 
-個人用のプラグイン（`personal\` 以下）は `plugins\` に入れていないため、リリースには含まれません。自分だけで使う実装は、パッケージを分けて作ってください。
+個人用のプラグイン（`personal\` 以下）は `plugins\` に入れていないため、リリースには含まれません。自分だけで使う実装は、配布 zip の `user-plugins\<id>\` に置き、`install_prebuilt.ps1` で `%LOCALAPPDATA%\ExtensionChange\plugins` へコピーする形にすると、MSIX を更新しても消えません。パッケージの `plugins\` に入れると、そのプラグインを含まない版へ更新したときに失われます。
 
 ## 3. 署名を確かめる
 

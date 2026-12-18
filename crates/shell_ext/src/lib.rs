@@ -623,8 +623,25 @@ pub unsafe extern "system" fn DllGetClassObject(
         value if value == CLSID_UPLOAD => MenuMode::Upload,
         _ => return CLASS_E_CLASSNOTAVAILABLE,
     };
+    refresh_classic_registration();
     let factory: IClassFactory = Factory { mode }.into();
     unsafe { factory.query(riid, object) }
+}
+
+/// After an MSIX update the old package directory is gone, so the classic
+/// menu's HKCU registration points at a missing DLL. Refresh it to the
+/// current package whenever Explorer loads this DLL from the new package.
+fn refresh_classic_registration() {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        let Some(dir) = module_dir() else {
+            return;
+        };
+        if !extension_change_core::classic::is_packaged_path(&dir) {
+            return;
+        }
+        let _ = extension_change_core::classic::register_classic_menu(&dir.join("shell_ext.dll"));
+    });
 }
 
 #[no_mangle]

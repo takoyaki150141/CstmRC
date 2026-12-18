@@ -1,6 +1,6 @@
 # プラグイン
 
-同梱プラグインはパッケージ内の `plugins` にあります。追加のプラグインは `%LOCALAPPDATA%\ExtensionChange\plugins\<id>\` に置きます。
+同梱プラグインはパッケージ内の `plugins` にあり、アプリの更新と一緒に更新されます。追加のプラグインは `%LOCALAPPDATA%\ExtensionChange\plugins\<id>\` に置きます。このフォルダは MSIX の更新では消えないので、自分で入れたプラグインや設定はそのまま残ります。
 
 JS プラグインは `plugin.json` と `index.js`、ネイティブプラグインは `plugin.json` と `entry` の exe を置きます。
 

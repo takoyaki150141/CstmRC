@@ -1367,15 +1367,16 @@ dependencies = [
 
 [[package]]
 name = "extension_change_core"
-version = "0.13.0"
+version = "0.13.2"
 dependencies = [
  "serde",
  "serde_json",
+ "windows",
 ]
 
 [[package]]
 name = "extension_change_host"
-version = "0.13.0"
+version = "0.13.2"
 dependencies = [
  "anyhow",
  "calamine",
@@ -1399,7 +1400,7 @@ dependencies = [
 
 [[package]]
 name = "extension_change_shell"
-version = "0.13.0"
+version = "0.13.2"
 dependencies = [
  "extension_change_core",
  "windows",

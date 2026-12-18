@@ -61,3 +61,5 @@ Rust の雛形は `templates/upload-plugin` にあります。`upload()` を自�
 アプリは起動時と6時間ごとに新しい版を確認し、あれば上部にバナーを出します。「更新する」を押すと App Installer が開き、そのまま更新できます。「後で」を押すと、その起動中はバナーを閉じます。確認を止めたいときは、設定の「起動時に更新を確認する」を外してください。
 
 設定ファイル `%LOCALAPPDATA%\ExtensionChange\config.json` の `update_check` で有効・無効、`update_url` で確認先を変えられます。既定の確認先は GitHub Releases の `ExtensionChange.appinstaller` です。
+
+更新するとパッケージ内の同梱プラグインは新しい版に入れ替わりますが、`%LOCALAPPDATA%\ExtensionChange\plugins` のプラグインと設定は残ります。右クリックメニューの登録は、更新後に Explorer が新しいパッケージの `shell_ext.dll` を読み込むときに新しいインストール先へ合わせ直します。
