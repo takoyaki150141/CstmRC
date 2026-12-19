@@ -36,8 +36,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
     MF_STRING,
 };
 
-const CLSID_CONVERT: GUID = GUID::from_u128(0x1f3d8c2a_9e4b_4b7a_8c2d_6e5f4a3b2c10);
-const CLSID_UPLOAD: GUID = GUID::from_u128(0x7b1e4a2c_3d5f_4a6b_9c8d_1e2f3a4b5c6d);
+const CLSID_CONVERT: GUID = GUID::from_u128(0x34765871_0a0b_436e_aac1_203015cd002c);
+const CLSID_UPLOAD: GUID = GUID::from_u128(0xaeb6f269_2728_4547_8edd_385be3445309);
 const ECS_ENABLED: u32 = 0;
 const ECS_HIDDEN: u32 = 2;
 const ECF_HASSUBCOMMANDS: u32 = 1;
